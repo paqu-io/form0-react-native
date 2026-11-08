@@ -1,3 +1,4 @@
+import { settleBuildingPlanQuestions } from 'form0-core';
 import { createSubmissionReporter } from './utils/submission-diagnostics.js';
 import { createInstancePathLabeler } from './utils/submission-presentation.js';
 import {
@@ -17,7 +18,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useFormEngine } from './use-form-engine';
 import { FieldRenderer } from './field-renderer';
 import { FieldRegistryProvider } from './field-registry-context.jsx';
-import { Text } from './typography.jsx';
+import { Text, TextInput } from './typography.jsx';
 import {
   ScrollView,
   View,
@@ -674,6 +675,33 @@ function useOperationAlertBridge(externalOnOperations) {
   const [alertQueue, setAlertQueue] = useState([]);
   const [activeAlert, setActiveAlert] = useState(null);
   const nextAlertIdRef = useRef(0);
+  const pendingQuestions = useRef(new Set());
+  const requestMessageBox = useCallback(
+    (options, lifetime = {}) =>
+      new Promise((resolve) => {
+        const finish = (response) => {
+          pendingQuestions.current.delete(finish);
+          resolve(response);
+        };
+        pendingQuestions.current.add(finish);
+        setAlertQueue((queue) => [
+          ...queue,
+          {
+            ...options,
+            id: options.requestId,
+            isCurrent: lifetime.isCurrent,
+            resolve: finish,
+          },
+        ]);
+      }),
+    []
+  );
+  useEffect(
+    () => () => {
+      for (const finish of pendingQuestions.current) finish({ cancelled: true });
+    },
+    []
+  );
 
   useEffect(() => {
     if (activeAlert || alertQueue.length === 0) {
@@ -684,9 +712,20 @@ function useOperationAlertBridge(externalOnOperations) {
     setAlertQueue((previous) => previous.slice(1));
   }, [activeAlert, alertQueue]);
 
-  const closeAlert = useCallback(() => {
-    setActiveAlert(null);
-  }, []);
+  useEffect(() => {
+    if (activeAlert?.resolve && activeAlert.isCurrent && !activeAlert.isCurrent()) {
+      activeAlert.resolve({ cancelled: true });
+      setActiveAlert(null);
+    }
+  });
+
+  const closeAlert = useCallback(
+    (response) => {
+      activeAlert?.resolve?.(response?.value ? response : { cancelled: true });
+      setActiveAlert(null);
+    },
+    [activeAlert]
+  );
 
   const handleOperations = useCallback(
     (operations = [], meta = {}, fallback = () => {}) => {
@@ -764,6 +803,7 @@ function useOperationAlertBridge(externalOnOperations) {
   return {
     activeAlert,
     closeAlert,
+    requestMessageBox,
     handleOperations,
   };
 }
@@ -849,7 +889,7 @@ function FormRendererContent({
   const [appliedRepeatableSeed, setAppliedRepeatableSeed] = useState(() =>
     cloneDeep(initialRepeatableSeed || {})
   );
-  const { activeAlert, closeAlert, handleOperations } = useOperationAlertBridge(
+  const { activeAlert, closeAlert, requestMessageBox, handleOperations } = useOperationAlertBridge(
     engineOptions?.onOperations
   );
   const { session: eventSession, announce: announceEventController } = useEventSession(
@@ -866,13 +906,14 @@ function FormRendererContent({
     () => ({
       ...(engineOptions || {}),
       onOperations: handleOperations,
+      onMessageBox: requestMessageBox,
       recordRepeatable: () => repeatableStateRef.current,
       setRecordRepeatable: (next) => {
         repeatableStateRef.current = next;
         setRepeatableState(next);
       },
     }),
-    [engineOptions, handleOperations]
+    [engineOptions, handleOperations, requestMessageBox]
   );
   const {
     values,
@@ -1680,6 +1721,7 @@ function FormRendererContent({
         const editor =
           controller.buildingPlan?.editor ||
           createBuildingPlanEditor({
+            editingPolicy: { copyCustomAnswersAutomatically: true },
             meta,
             record: {
               values: {},
@@ -2321,10 +2363,21 @@ function FormRendererContent({
                 : undefined
             }
           >
+            {(planField?.outside || planField?.opposite) && !planField.source && (
+              <Text accessibilityLabel={planField.outside ? 'Exterior' : 'Opposite face'}>
+                {planField.outside ? 'Exterior' : 'Opposite face'}
+              </Text>
+            )}
             {planField?.source && (
               <View
                 accessibilityLabel={
-                  planField.scope === 'physical_wall' ? 'Shared physical wall' : 'Room side'
+                  planField.outside
+                    ? 'Exterior'
+                    : planField.opposite
+                      ? 'Opposite face'
+                      : planField.scope === 'physical_wall'
+                        ? 'Shared physical wall'
+                        : 'Room side'
                 }
                 style={{ marginBottom: 6 }}
               >
@@ -2334,8 +2387,14 @@ function FormRendererContent({
                     fontSize: t.fontSize.sm,
                   }}
                 >
-                  {planField.scope === 'physical_wall' ? 'Shared physical wall' : 'Room side'} ·{' '}
-                  {planField.source.mode === 'inherit' ? 'Inherited from ' : 'Override at '}
+                  {planField.outside
+                    ? 'Exterior'
+                    : planField.opposite
+                      ? 'Opposite face'
+                      : planField.scope === 'physical_wall'
+                        ? 'Shared physical wall'
+                        : 'Room side'}{' '}
+                  · {planField.source.mode === 'inherit' ? 'Inherited from ' : 'Override at '}
                   {{
                     floor: 'floor default',
                     room: 'room default',
@@ -2357,7 +2416,7 @@ function FormRendererContent({
                           context.path
                         );
                         context.editor.updateRow(context.scopeId, row, {
-                          resetProperties: [planField.property],
+                          resetProperties: [planField.dataName],
                         });
                       }}
                       style={{ minHeight: 44, justifyContent: 'center' }}
@@ -2619,7 +2678,13 @@ function FormRendererContent({
       const { repeatableKey, parentPath, mode: saveMode, instanceId } = screen;
       if (screen.buildingPlan) {
         const { editor, path, scopeId } = screen.buildingPlan;
-        const updated = editor.updateRow(scopeId, payload);
+        const updated = await settleBuildingPlanQuestions(
+          editor,
+          editor.updateRow(scopeId, payload),
+          requestMessageBox
+        );
+        if (updated.status !== 'applied')
+          throw new TypeError('Resolve or cancel the pending BuildingPlan edit before saving.');
         if (updated.issues.length) throw new TypeError(updated.issues[0].message);
         payload = {
           ...resolveBuildingPlanRow(editor.getRecord(), path),
@@ -2725,6 +2790,7 @@ function FormRendererContent({
         const editor =
           context?.editor ||
           createBuildingPlanEditor({
+            editingPolicy: { copyCustomAnswersAutomatically: true },
             meta,
             record: {
               values: {},
@@ -2770,7 +2836,7 @@ function FormRendererContent({
     setPendingRepeatableRemoval(null);
   }, []);
 
-  const confirmRepeatableRemoval = useCallback(() => {
+  const confirmRepeatableRemoval = useCallback(async () => {
     if (!pendingRepeatableRemoval?.controller) {
       setPendingRepeatableRemoval(null);
       return;
@@ -2778,10 +2844,13 @@ function FormRendererContent({
 
     if (pendingRepeatableRemoval.buildingPlanRemoval) {
       const planned = pendingRepeatableRemoval.buildingPlanRemoval;
-      const result = planned.editor.removeRow(planned.path, {
-        scopeId: planned.scopeId,
-        allowObservationDeletion: true,
-      });
+      setPendingRepeatableRemoval(null);
+      const result = await settleBuildingPlanQuestions(
+        planned.editor,
+        planned.editor.removeRow(planned.path, { scopeId: planned.scopeId }),
+        requestMessageBox
+      );
+      if (result.status !== 'applied') return;
       if (result.issues.length) {
         Alert.alert('Cannot remove entry', result.issues.map((issue) => issue.message).join(' '));
         return;
@@ -2830,7 +2899,7 @@ function FormRendererContent({
     markRootDirty();
     touchUpdatedAt();
     setPendingRepeatableRemoval(null);
-  }, [markRootDirty, pendingRepeatableRemoval, touchUpdatedAt, eventSession]);
+  }, [markRootDirty, pendingRepeatableRemoval, touchUpdatedAt, eventSession, requestMessageBox]);
 
   const formName =
     resolveDatasetRowTitle(titleDatasets.root, values) || finalSchema?.form?.name || null;
@@ -2882,8 +2951,9 @@ function FormRendererContent({
         contentContainerStyle={{ padding: 16 }}
         style={{ backgroundColor: theme.color.background }}
       >
-        {planMeta?.version === 1 && (
+        {planMeta?.version === 2 && (
           <BuildingPlanCanvas
+            onMessageBox={requestMessageBox}
             meta={planMeta}
             record={{ values, repeatable: repeatableState }}
             readOnly={isReadOnly}
@@ -3829,15 +3899,16 @@ function RepeatableEditorScreen({
     [screen.screenId]
   );
   const baseValues = useMemo(() => cloneDeep(screen.parentValues || {}), [screen.screenId]);
-  const { activeAlert, closeAlert, handleOperations } = useOperationAlertBridge(
+  const { activeAlert, closeAlert, requestMessageBox, handleOperations } = useOperationAlertBridge(
     engineOptions?.onOperations
   );
   const effectiveEngineOptions = useMemo(
     () => ({
       ...(engineOptions || {}),
       onOperations: handleOperations,
+      onMessageBox: requestMessageBox,
     }),
-    [handleOperations, engineOptions]
+    [handleOperations, engineOptions, requestMessageBox]
   );
   const {
     values,
@@ -3897,25 +3968,75 @@ function RepeatableEditorScreen({
     });
   }, [screen.buildingPlan, setValues, setRepeatableInstances, readOnly]);
   useEffect(() => {
-    const context = screen.buildingPlan;
-    if (!context || !engineReadyVersion || readOnly || !context.editor.hasEditor(context.scopeId))
-      return;
-    const signature = JSON.stringify(values);
-    if (signature === incomingPlanValues.current) return;
-    incomingPlanValues.current = signature;
-    const result = context.editor.updateRow(context.scopeId, {
-      ...initialInstance,
-      values,
-      repeatable,
-    });
-    setPlanIssues(result.issues);
-  }, [values, repeatable, engineReadyVersion, readOnly, screen.buildingPlan]);
+    const editor = screen.buildingPlan?.editor;
+    if (readOnly) editor?.cancelUIRequests();
+    return () => editor?.cancelUIRequests();
+  }, [screen.buildingPlan?.editor, screen.buildingPlan?.scopeId, readOnly]);
+  const pendingPlanCompletion = useRef(Promise.resolve());
+  const pendingPlanValueChange = useRef(Promise.resolve());
+  const completePlanRowRef = useRef(null);
+  const cancelPlanBlur = useRef(false);
+  const planDraft = useRef(null);
+  planDraft.current = { initialInstance, repeatable, readOnly, engineReadyVersion };
+  const completePlanRow = useCallback(
+    (fieldName = null, finishAll = false) => {
+      const context = screen.buildingPlan;
+      if (!context) return Promise.resolve(null);
+      const run = async () => {
+        try {
+          await pendingPlanValueChange.current;
+          const binding = getEventBinding();
+          if (
+            !binding ||
+            !context.editor.hasEditor(context.scopeId) ||
+            planDraft.current.readOnly ||
+            !planDraft.current.engineReadyVersion
+          )
+            return null;
+          const state = await binding.read();
+          if (
+            !binding.isCurrent() ||
+            !context.editor.hasEditor(context.scopeId) ||
+            planDraft.current.readOnly
+          )
+            return null;
+          const row = {
+            ...planDraft.current.initialInstance,
+            ...state,
+            repeatable: planDraft.current.repeatable,
+          };
+          const result = await settleBuildingPlanQuestions(
+            context.editor,
+            context.editor.completeRow(context.scopeId, row, { fieldName, finishAll }),
+            requestMessageBox
+          );
+          if (!['draft', 'unchanged', 'invalid'].includes(result.status))
+            setPlanIssues(result.issues);
+          return result;
+        } catch (error) {
+          if (context.editor.hasEditor(context.scopeId) && !planDraft.current.readOnly)
+            setPlanIssues([{ message: error.message }]);
+          return { status: 'invalid', issues: [{ message: error.message }] };
+        }
+      };
+      pendingPlanCompletion.current = pendingPlanCompletion.current.then(run, run);
+      return pendingPlanCompletion.current;
+    },
+    [screen.buildingPlan, getEventBinding, requestMessageBox]
+  );
+  completePlanRowRef.current = completePlanRow;
+  useEffect(() => {
+    completePlanRow();
+  }, [values, repeatable, completePlanRow]);
   const titleDatasets = useMemo(() => buildTitleDatasetIndex(schema), [schema]);
   const entryTitle =
     resolveDatasetRowTitle(titleDatasets.byRepeatableKey.get(screen.repeatableKey), values) ||
     `${screen.field?.label || 'Entry'} ${(screen.instanceIndex ?? 0) + 1}`;
   const [submitCount, setSubmitCount] = useState(0);
   const [discardDialogVisible, setDiscardDialogVisible] = useState(false);
+  useEffect(() => {
+    if (!discardDialogVisible) cancelPlanBlur.current = false;
+  }, [discardDialogVisible]);
   const initialSnapshotRef = useRef({
     values: initialInstance?.values || {},
     repeatable: initialInstance?.repeatable || {},
@@ -3943,9 +4064,11 @@ function RepeatableEditorScreen({
   const rowDispatchRef = useRef(null);
   const setValue = useCallback(
     (name, value) => {
-      if (rowDispatchRef.current?.lifecycle)
-        rowDispatchRef.current.change('change', name, { value }, () => setRawValue(name, value));
-      else setRawValue(name, value);
+      pendingPlanValueChange.current = Promise.resolve(
+        rowDispatchRef.current?.lifecycle
+          ? rowDispatchRef.current.change('change', name, { value }, () => setRawValue(name, value))
+          : setRawValue(name, value)
+      );
     },
     [setRawValue]
   );
@@ -3955,7 +4078,14 @@ function RepeatableEditorScreen({
       diagnosticInstancePath: screen.diagnosticInstancePath,
       canEdit: () => !readOnly,
       eventDispatch: (...args) => rowDispatchRef.current?.dispatch(...args),
-      eventInteraction: (...args) => rowDispatchRef.current?.interaction(...args),
+      eventInteraction: (...args) => {
+        const interaction = rowDispatchRef.current?.interaction(...args);
+        if (args[0] === 'blur' && !cancelPlanBlur.current)
+          Promise.resolve(interaction).then(
+            () => completePlanRowRef.current?.(args[1]),
+            () => {}
+          );
+      },
       repeatableMetadata,
       addInstance: addRepeatableInstance,
       updateInstance: updateRepeatableInstance,
@@ -4257,6 +4387,8 @@ function RepeatableEditorScreen({
   });
   rowDispatchRef.current = rowEvents;
   const cancelEntry = useCallback(async () => {
+    cancelPlanBlur.current = true;
+    screen.buildingPlan?.editor.cancelUIRequests();
     const result = await rowEvents.close(true);
     if (result.status === 'completed') {
       if (screen.buildingPlan) {
@@ -4292,7 +4424,10 @@ function RepeatableEditorScreen({
     forceShowNavigationPanel || hasSectionNodes(editorSectionTree) || keepEntryValidationNavigation;
 
   const handleSave = async () => {
-    if (readOnly || planIssues.length) return;
+    if (readOnly) return;
+    await pendingPlanCompletion.current;
+    const completed = await completePlanRow(null, true);
+    if (completed && !['applied', 'unchanged'].includes(completed.status)) return;
     if (rowEvents.record || rowEvents.lifecycle) {
       setSubmitCount((count) => count + 1);
       const closeTarget = rowEvents.captureClose();
@@ -4356,6 +4491,9 @@ function RepeatableEditorScreen({
           id: 'cancel',
           label: 'Cancel',
           variant: 'cancel',
+          onPressIn: () => {
+            cancelPlanBlur.current = true;
+          },
           onPress: handleCancelRequest,
         };
   const rightAction =
@@ -4423,6 +4561,7 @@ function RepeatableEditorScreen({
             screen.buildingPlan.editor.resolveRow(screen.buildingPlan.path).node.nodeKey
           ) && (
             <BuildingPlanCanvas
+              onMessageBox={requestMessageBox}
               context={screen.buildingPlan}
               readOnly={readOnly}
               onFocusRow={(indexPath) => {
@@ -4641,6 +4780,8 @@ function RepeatableRemoveDialog({ visible, entryTitle, onCancel, onConfirm }) {
 }
 
 function OperationAlertDialog({ visible, alert, onClose }) {
+  const [input, setInput] = useState('');
+  useEffect(() => setInput(''), [alert?.id]);
   const { theme } = useTheme();
   const title =
     typeof alert?.title === 'string' && alert.title.trim().length > 0
@@ -4689,18 +4830,38 @@ function OperationAlertDialog({ visible, alert, onClose }) {
             </Text>
             {message ? <Text style={{ color: theme.color.description }}>{message}</Text> : null}
           </View>
-          <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
-            <Pressable
-              onPress={onClose}
-              style={({ pressed }) => ({
-                paddingVertical: 10,
-                paddingHorizontal: 14,
-                borderRadius: 999,
-                backgroundColor: pressed ? theme.color.buttonHoverBg : theme.color.buttonBg,
-              })}
-            >
-              <Text style={{ color: theme.color.buttonFg, fontWeight: '600' }}>OK</Text>
-            </Pressable>
+          {alert?.input && (
+            <TextInput
+              accessibilityLabel={alert.placeholder || 'Response'}
+              placeholder={alert.placeholder}
+              value={input}
+              onChangeText={setInput}
+              style={{ color: theme.color.foreground, padding: 8 }}
+            />
+          )}
+          <View
+            style={{
+              flexDirection: 'row',
+              justifyContent: 'flex-end',
+              flexWrap: 'wrap',
+            }}
+          >
+            {(alert?.buttons || [{ id: 'OK', label: 'OK' }]).map((button) => (
+              <Pressable
+                key={button.id}
+                onPress={() => onClose(alert?.resolve ? { value: button.id, input } : undefined)}
+                style={({ pressed }) => ({
+                  paddingVertical: 10,
+                  paddingHorizontal: 14,
+                  borderRadius: 999,
+                  backgroundColor: pressed ? theme.color.buttonHoverBg : theme.color.buttonBg,
+                })}
+              >
+                <Text style={{ color: theme.color.buttonFg, fontWeight: '600' }}>
+                  {button.label}
+                </Text>
+              </Pressable>
+            ))}
           </View>
         </Pressable>
       </Pressable>

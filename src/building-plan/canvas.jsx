@@ -9,7 +9,10 @@ import Svg, {
   Rect,
   Text as SvgText,
 } from "react-native-svg";
-import { BuildingPlanCanvasController } from "form0-core";
+import {
+  BuildingPlanCanvasController,
+  settleBuildingPlanQuestions,
+} from "form0-core";
 import { useTheme } from "../theme-context.jsx";
 import { Text } from "../typography.jsx";
 import { createBuildingPlanTouchController } from "./touch-controller.js";
@@ -46,10 +49,17 @@ export function BuildingPlanCanvas({
   readOnly = false,
   onFocusRow,
   onAddFloor,
+  onMessageBox,
 }) {
   const { theme } = useTheme();
-  const current = useRef({ context, record, readOnly, onFocusRow });
-  current.current = { context, record, readOnly, onFocusRow };
+  const current = useRef({
+    context,
+    record,
+    readOnly,
+    onFocusRow,
+    onMessageBox,
+  });
+  current.current = { context, record, readOnly, onFocusRow, onMessageBox };
   const meta = context?.meta || suppliedMeta;
   const [scene, setScene] = useState(EMPTY);
   const [interaction, setInteraction] = useState({
@@ -66,6 +76,7 @@ export function BuildingPlanCanvas({
   const [editingPolicy, setEditingPolicy] = useState({
     snapping: true,
     edgeAutoPan: true,
+    copyCustomAnswersAutomatically: true,
   });
   const policyRef = useRef(editingPolicy);
   policyRef.current = editingPolicy;
@@ -80,12 +91,13 @@ export function BuildingPlanCanvas({
     if (!meta) return;
     const controller = new BuildingPlanCanvasController({
       meta,
+      managedTransactions: true,
       editingPolicy: policyRef.current,
       confirmOpeningRemoval: (issue) =>
         new Promise((resolve) =>
           Alert.alert(
             "Opening conflict",
-            `${issue.message}${issue.observationIds.length ? ` This also deletes ${issue.observationIds.length} associated observation(s).` : ""}`,
+            issue.message,
             [
               {
                 text: "Keep previous layout",
@@ -103,10 +115,15 @@ export function BuildingPlanCanvas({
         ),
       readRecord: () =>
         current.current.context?.editor.getRecord() || current.current.record,
-      writeRecord: (_next, { operation }) =>
-        current.current.context?.editor.apply(operation, {
-          scopeId: current.current.context.scopeId,
-        }) || false,
+      writeRecord: async (_next, { operation }) => {
+        const active = current.current.context;
+        if (!active) return false;
+        return settleBuildingPlanQuestions(
+          active.editor,
+          active.editor.apply(operation, { scopeId: active.scopeId }),
+          current.current.onMessageBox,
+        );
+      },
       readOnly: () => current.current.readOnly || !current.current.context,
       focusRow: (path) => current.current.onFocusRow?.(path),
       reportIssues: setIssues,

@@ -105,7 +105,9 @@ export function runBuildingPlanEditorTests(FormRenderer) {
         return fields[0];
       });
       fireEvent.change(input, { target: { value: '0.4' } });
-      await screen.findByText(/this wall portion/);
+      expect(screen.queryByRole('button', { name: 'Done', exact: true })).toBeNull();
+      fireEvent.blur(input);
+      await screen.findByText(/Override at this wall/);
       fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
       await screen.findByText('Walls 5');
       fireEvent.click(await screen.findByRole('button', { name: 'Back', exact: true }));
@@ -118,12 +120,13 @@ export function runBuildingPlanEditorTests(FormRenderer) {
           meta,
           record: { values: {}, repeatable: latest.repeatable },
         }).floors[0];
-        expect(floor.walls.length).toBe(4);
+        expect(floor.walls.length).toBe(5);
         expect(
           floor.walls.some(
             (wall) =>
-              wall.properties.wall_thickness_m === 0.2 &&
-              wall.segments.some((segment) => segment.overrides?.wall_thickness_m === 0.4)
+              wall.properties.wall_thickness_m === 0.4 &&
+              wall.overrides.wall_thickness_m === 0.4 &&
+              wall.segments.length === 1
           )
         ).toBe(true);
       });
@@ -200,7 +203,7 @@ export function runBuildingPlanEditorTests(FormRenderer) {
       fireEvent.click(screen.getByRole('button', { name: 'Cancel', exact: true }));
       fireEvent.click(await screen.findByRole('button', { name: 'Discard', exact: true }));
       expect((await screen.findAllByText('0 items')).length).toBeGreaterThan(0);
-      fireEvent.click(screen.getByRole('button', { name: 'Back', exact: true }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Back', exact: true }));
       fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
       await waitFor(() =>
         expect(

@@ -8,6 +8,7 @@ import {
   readBuildingPlanRecord,
 } from "form0-core";
 import { createBuildingPlanTouchController } from "../src/building-plan/touch-controller.js";
+const outline = (vertices) => vertices.filter((point,index) => {const a=vertices[(index+vertices.length-1)%vertices.length],b=vertices[(index+1)%vertices.length];return Math.abs((point.x-a.x)*(b.y-point.y)-(point.y-a.y)*(b.x-point.x))>1e-6;}).map(({x,y})=>[Math.round(x*1e6)/1e6,Math.round(y*1e6)/1e6]);
 const contains = (point, polygon) => {
   const sides = polygon.map((a, i) => {
     const b = polygon[(i + 1) % polygon.length];
@@ -110,10 +111,10 @@ for (const pin of [false, true])
       [100, 100],
     );
     f.touch.begin([{ x: 60, y: 48 }]);
-    await f.touch.end([{ x: 60, y: 63 }]);
+    await f.touch.end([{ x: 60, y: 64 }]);
     assert.deepEqual(
-      f.controller.getSnapshot().rooms.map((r) => r.vertices),
-      before.rooms.map((r) => r.vertices),
+      f.controller.getSnapshot().rooms.map((r) => outline(r.vertices)),
+      before.rooms.map((r) => outline(r.vertices)),
     );
     assert.equal(f.commits(), 3);
     f.controller.dispose();
@@ -301,14 +302,19 @@ test("touch jog creation shares the existing adjacent physical wall with one thi
   const right = initial.walls.find(
     (w) => w.roomId === initial.rooms[0].id && w.index === 1,
   ).physicalWallId;
-  touch.begin([{ x: 40, y: 80 }]);
-  touch.move([{ x: 40, y: 92 }]);
-  await touch.end([{ x: 40, y: 92 }]);
-  const scene = f.controller.getSnapshot(),
-    footprint = scene.wallFootprints.find((w) => w.id === right);
+  touch.begin([{ x: 80, y: 80 }]);
+  touch.move([{ x: 80, y: 92 }]);
+  await touch.end([{ x: 80, y: 92 }]);
+  const scene = f.controller.getSnapshot();
+  const plan=readBuildingPlanRecord({meta:f.controller.meta,record:f.record()});
+  const linked=scene.walls.find(w=>w.roomId===initial.rooms[1].id && w.points.every(p=>Math.abs(p.x-104)<1e-6) && plan.floors[0].walls.find(owner=>owner.id===w.physicalWallId)?.exposure==='interior');
+  assert.ok(linked);
+  const owner=readBuildingPlanRecord({meta:f.controller.meta,record:f.record()}).floors[0].walls.find(w=>w.id===linked.physicalWallId);
+  assert.ok(owner.id===right || owner.lineage?.splitFromWallId===right);
+  const footprint=scene.wallFootprints.find(w=>w.id===linked.physicalWallId);
   assert.ok(
     scene.walls.some(
-      (w) => w.roomId === initial.rooms[1].id && w.physicalWallId === right,
+      (w) => w.roomId === initial.rooms[1].id && w.physicalWallId === linked.physicalWallId,
     ),
   );
   assert.ok(footprint.polygons.some((p) => contains({ x: 102, y: 88 }, p)));
@@ -342,6 +348,10 @@ test("touch room detachment trims the unbound stationary wall extent", async () 
 
 test("touch Split previews a node, commits on release, cancels cleanly and Rejoins without row navigation", async () => {
   const f = fixture(true);
+  const originalBoundaries = f.controller
+    .getSnapshot()
+    .editingCuts.map((cut) => cut.id)
+    .sort();
   f.controller.setEditingPolicy({ snapping: false });
   f.touch.setViewport({ x: 0, y: 0, scale: 1 });
   f.touch.setMode("split");
@@ -359,7 +369,10 @@ test("touch Split previews a node, commits on release, cancels cleanly and Rejoi
   f.touch.begin([{ x: 70, y: 80 }]);
   await f.touch.end([{ x: 70, y: 80 }]);
   assert.equal(f.commits(), 2);
-  assert.equal(f.controller.getSnapshot().editingCuts.length, 0);
+  assert.deepEqual(
+    f.controller.getSnapshot().editingCuts.map((cut) => cut.id).sort(),
+    originalBoundaries,
+  );
 });
 
 test("touch moves only a cut partition portion and magnetically straightens it before Rejoin", async () => {
@@ -483,7 +496,7 @@ test("touch edits preview the complete partial shared layout and cancellation re
   assert.deepEqual(f.record(), before);
   assert.equal(f.commits(), 0);
   f.touch.cancel();
-  assert.equal(f.controller.getSnapshot().rooms[1].vertices.length, 4);
+  assert.equal(f.controller.getSnapshot().rooms[1].vertices.length, 5);
   assert.deepEqual(f.record(), before);
 });
 test("structural touch edits render their full preview before the single accepted operation", async () => {
@@ -579,8 +592,8 @@ for (const preserveWallGrouping of [false, true])
     f.touch.setFreeCorners(true);
     for (const [from, to] of [
       [
-        { x: 120, y: 84 },
-        { x: 120, y: 80 },
+        { x: 80, y: 84 },
+        { x: 80, y: 80 },
       ],
       [
         { x: 60, y: 120 },

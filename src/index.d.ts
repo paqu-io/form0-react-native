@@ -217,6 +217,18 @@ export type FormRendererEngineOptions = {
       meta?: Record<string, any>
     ) => void | Promise<void>
   ) => void | Promise<void>;
+  /** Standalone hooks use this presenter; FormRenderer supplies its own managed dialog. */
+  onMessageBox?: (
+    question: {
+      requestId: string;
+      title: string;
+      message: string;
+      buttons: { id: string; label: string }[];
+      input: boolean;
+      placeholder: string;
+    },
+    lifetime: { isCurrent: () => boolean }
+  ) => Promise<{ value?: string; input?: string; cancelled?: boolean }>;
   onUpdate?: (state: Record<string, any>, engine: unknown) => void;
 };
 

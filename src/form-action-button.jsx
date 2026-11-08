@@ -89,6 +89,7 @@ export function FormActionButton({ action, theme, position }) {
   return (
     <Pressable
       onPress={disabled ? undefined : action.onPress}
+      onPressIn={disabled ? undefined : action.onPressIn}
       hitSlop={HIT_SLOP}
       disabled={disabled}
       style={({ pressed }) => [
