@@ -1,3 +1,4 @@
+import { useBuildingPlanPresentation } from './building-plan/presentation.jsx';
 import React, { useState, useCallback, useMemo } from 'react';
 import { View, Pressable, Modal, ScrollView, Platform, Image as RNImage } from 'react-native';
 import { Info, X, ImageIcon } from 'lucide-react-native';
@@ -23,6 +24,8 @@ export function FieldRenderer({
   inputRef,
   showError = true,
 }) {
+  const presentation = useBuildingPlanPresentation();
+  field = presentation.field(field);
   const registry = useFieldRegistry();
   const { theme } = useTheme();
   const resolveImage = useImageResolver();
@@ -180,6 +183,7 @@ export function FieldRenderer({
 
   const inputProps = {
     name: field.data_name,
+    accessibilityLabel: label,
     readOnly,
     required,
     onFocus: (event) => {
@@ -198,8 +202,8 @@ export function FieldRenderer({
   const fieldInput = isLabelField ? null : (
     <FieldComponent
       field={field}
-      value={value}
-      onChange={onChange}
+      value={presentation.toDisplay(field, value)}
+      onChange={onChange && ((next) => onChange(presentation.fromDisplay(field, next)))}
       onKeyDown={onKeyDown}
       readOnly={readOnly}
       inputProps={inputProps}

@@ -1,3 +1,4 @@
+import { useBuildingPlanPresentation } from '../building-plan/presentation.jsx';
 import React, { useState } from 'react';
 import { Modal, Pressable, ScrollView, View } from 'react-native';
 import { useTheme } from '../theme-context.jsx';
@@ -25,6 +26,7 @@ function mapChoices(field, values) {
 }
 
 export function MultiChoiceFieldComponent({ field, value, onChange, readOnly, inputProps = {} }) {
+  const presentation = useBuildingPlanPresentation();
   const { theme } = useTheme();
   const { readOnly: _ignoredReadOnly, required: _ignoredRequired, ...restInputProps } = inputProps;
   const choices = Array.isArray(field?.choices) ? field.choices : [];
@@ -104,7 +106,7 @@ export function MultiChoiceFieldComponent({ field, value, onChange, readOnly, in
       })
       .filter((label) => label !== null && label !== undefined && label !== '');
     if (hasOtherSelection) {
-      selectedLabels.push('Other');
+      selectedLabels.push(presentation.t('Other'));
     }
     const summaryText =
       selectedLabels.length > 0 ? selectedLabels.join(', ') : 'Select options...';
@@ -276,7 +278,7 @@ export function MultiChoiceFieldComponent({ field, value, onChange, readOnly, in
                         />
                       ) : null}
                     </View>
-                    <Text style={{ color: theme.color.foreground }}>Other</Text>
+                    <Text style={{ color: theme.color.foreground }}>{presentation.t('Other')}</Text>
                   </Pressable>
                 )}
               </ScrollView>
@@ -401,7 +403,7 @@ export function MultiChoiceFieldComponent({ field, value, onChange, readOnly, in
                 />
               ) : null}
             </View>
-            <Text style={{ color: theme.color.foreground }}>Other</Text>
+            <Text style={{ color: theme.color.foreground }}>{presentation.t('Other')}</Text>
           </Pressable>
           {showOtherInput && (
             <TextInput

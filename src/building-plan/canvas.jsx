@@ -1,3 +1,4 @@
+import { useBuildingPlanPresentation } from './presentation.jsx';
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { View, Pressable, PanResponder, TextInput, Alert } from "react-native";
 import Svg, {
@@ -51,6 +52,7 @@ export function BuildingPlanCanvas({
   onAddFloor,
   onMessageBox,
 }) {
+  const presentation = useBuildingPlanPresentation();
   const { theme } = useTheme();
   const current = useRef({
     context,
@@ -692,7 +694,7 @@ export function BuildingPlanCanvas({
         context.editor.resolveRow(context.path).node.nodeKey === "rooms" && (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
             <TextInput
-              accessibilityLabel="Split distance (m)"
+              accessibilityLabel={`${presentation.t("Split distance")} [${presentation.unitFor()}]`}
               keyboardType="decimal-pad"
               value={cutDistance}
               onChangeText={setCutDistance}
@@ -707,7 +709,7 @@ export function BuildingPlanCanvas({
             />
             {button("Split at distance", () =>
               runtime.current?.controller.splitWall(selectedWall.id, {
-                offset: Number(cutDistance.replace(",", ".")),
+                offset: presentation.fromDisplayLength(Number(cutDistance.replace(",", "."))),
               }),
             )}
           </View>

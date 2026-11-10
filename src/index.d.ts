@@ -256,6 +256,8 @@ export type HiddenValueFinding = {
 };
 
 export type FormRendererProps = {
+  /** Dynamic presentation locale; does not recreate engines or translate stored choice values. */
+  locale?: string;
   /** Host-approved repair/clear; null/undefined cancels. No automatic persistence or revealing. */
   onResolveHiddenValue?: (
     finding: HiddenValueFinding

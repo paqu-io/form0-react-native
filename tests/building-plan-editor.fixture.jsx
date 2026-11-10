@@ -35,8 +35,10 @@ function fixture(withRoom = false, withCut = false) {
     type: 'create_floor',
     values: {
       floor_name: { choice: [{ value: 'ground_floor', label: 'Ground Floor' }], other: [] },
-      floor_elevation_m: 0,
-      floor_height_m: 3,
+      floor_elevation: 0,
+      floor_height: 3,
+      floor_interior_wall_thickness: 0.2,
+      floor_exterior_wall_thickness: 0.2,
     },
     defaults: { wall_height_m: 3 },
   });
@@ -65,6 +67,27 @@ function fixture(withRoom = false, withCut = false) {
 /** Platform-adapter editor proof. Actual touch and Hermes/device acceptance are separate. */
 export function runBuildingPlanEditorTests(FormRenderer) {
   afterEach(cleanup);
+  it('Native accepts a dynamic host locale without resetting the open floor draft', async () => {
+    const { schema, record } = fixture(true);
+    const props = {
+      schema,
+      initialSnapshot: { raw_values: {}, repeatable: record.repeatable },
+      mode: 'edit',
+      repeatableEntryMode: 'edit',
+      engineOptions: { events: { recordKind: 'existing' }, diagnostics: { console: false } },
+    };
+    const view = render(<FormRenderer {...props} locale="en" />);
+    for (let level = 0; level < 3; level++)
+      fireEvent.click(await screen.findByRole('button', { name: 'View', exact: true }));
+    const height = await screen.findByLabelText(/Structural clear height/);
+    fireEvent.change(height, { target: { value: '3.75' } });
+    fireEvent.blur(height);
+    view.rerender(<FormRenderer {...props} locale="fr" />);
+    const translated = await screen.findByLabelText(/Hauteur libre sous structure/);
+    expect(translated).toBe(height);
+    expect(translated.value).toBe('3,75');
+    expect(screen.getByLabelText(/Épaisseur prédominante des murs extérieurs/).value).toBe('200');
+  });
   for (const security of ['trusted', 'safe'])
     it(`Native uses the existing thickness field for a split portion through normal Save controls (${security})`, async () => {
       const { schema, meta, record } = fixture(true, true);
@@ -104,7 +127,7 @@ export function runBuildingPlanEditorTests(FormRenderer) {
         expect(fields.length).toBe(1);
         return fields[0];
       });
-      fireEvent.change(input, { target: { value: '0.4' } });
+      fireEvent.change(input, { target: { value: '400' } });
       expect(screen.queryByRole('button', { name: 'Done', exact: true })).toBeNull();
       fireEvent.blur(input);
       await screen.findByText(/Override at this wall/);

@@ -1,3 +1,4 @@
+import { BuildingPlanPresentationProvider, BuildingPlanFieldLabel } from './building-plan/presentation.jsx';
 import { settleBuildingPlanQuestions } from 'form0-core';
 import { createSubmissionReporter } from './utils/submission-diagnostics.js';
 import { createInstancePathLabeler } from './utils/submission-presentation.js';
@@ -2238,7 +2239,7 @@ function FormRendererContent({
                             color: t.color.sectionHeader || t.color.foreground,
                           }}
                         >
-                          {field.label}
+                          <BuildingPlanFieldLabel field={field} />
                         </Text>
                       ) : null}
                       {field.description ? (
@@ -2296,7 +2297,7 @@ function FormRendererContent({
                         color: t.color.sectionHeader || t.color.foreground,
                       }}
                     >
-                      {field.label}
+                      <BuildingPlanFieldLabel field={field} />
                     </Text>
                   ) : null}
                   {field.description ? (
@@ -4883,10 +4884,12 @@ function RecordReviewBoundary({ children, state, schema, snapshot, messages, pen
     </View>
   );
 }
-export function FormRenderer(props) {
+export function FormRenderer({ locale = 'en', ...props }) {
   return (
-    <RecordCoordinatorProvider {...props}>
-      <FormRendererContent {...props} />
-    </RecordCoordinatorProvider>
+    <BuildingPlanPresentationProvider schema={props.schema} locale={locale}>
+      <RecordCoordinatorProvider {...props}>
+        <FormRendererContent {...props} />
+      </RecordCoordinatorProvider>
+    </BuildingPlanPresentationProvider>
   );
 }

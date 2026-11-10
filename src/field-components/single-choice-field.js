@@ -1,3 +1,4 @@
+import { useBuildingPlanPresentation } from '../building-plan/presentation.jsx';
 import React, { useState } from 'react';
 import { Modal, Pressable, ScrollView, View } from 'react-native';
 import { useTheme } from '../theme-context.jsx';
@@ -19,6 +20,7 @@ function mapChoice(field, value) {
 }
 
 export function SingleChoiceFieldComponent({ field, value, onChange, readOnly, inputProps = {} }) {
+  const presentation = useBuildingPlanPresentation();
   const { theme } = useTheme();
   const { readOnly: _ignoredReadOnly, required: _ignoredRequired, ...restInputProps } = inputProps;
   const choices = Array.isArray(field?.choices) ? field.choices : [];
@@ -91,7 +93,7 @@ export function SingleChoiceFieldComponent({ field, value, onChange, readOnly, i
           });
     const selectedChoiceLabel = choices.find((choice) => choice.value === selectedChoice)?.label;
     const displayLabel = isOtherSelected
-      ? 'Other'
+      ? presentation.t('Other')
       : selectedChoiceLabel ?? (selectedChoice !== '' ? selectedChoice : '');
     const hasSelection = isOtherSelected || selectedChoice !== '';
     const selectionText = displayLabel || 'Select an option...';
@@ -267,7 +269,7 @@ export function SingleChoiceFieldComponent({ field, value, onChange, readOnly, i
                         />
                       ) : null}
                     </View>
-                    <Text style={{ color: theme.color.foreground }}>Other</Text>
+                    <Text style={{ color: theme.color.foreground }}>{presentation.t('Other')}</Text>
                   </Pressable>
                 )}
               </ScrollView>
@@ -374,7 +376,7 @@ export function SingleChoiceFieldComponent({ field, value, onChange, readOnly, i
                 />
               ) : null}
             </View>
-            <Text style={{ color: theme.color.foreground }}>Other</Text>
+            <Text style={{ color: theme.color.foreground }}>{presentation.t('Other')}</Text>
           </Pressable>
           {showOtherInput && (
             <TextInput

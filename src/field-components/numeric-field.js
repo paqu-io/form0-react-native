@@ -1,8 +1,10 @@
+import { useBuildingPlanPresentation } from '../building-plan/presentation.jsx';
 import React from 'react';
 import { useTheme } from '../theme-context.jsx';
 import { TextInput } from '../typography.jsx';
 
 export function NumericFieldComponent({ field, value, onChange, onKeyDown, inputProps = {} }) {
+  const { locale } = useBuildingPlanPresentation();
   const { theme } = useTheme();
   const { readOnly: _ignoredReadOnly, required: _ignoredRequired, ...restInputProps } = inputProps;
   const isDisabled = inputProps.readOnly;
@@ -12,13 +14,17 @@ export function NumericFieldComponent({ field, value, onChange, onKeyDown, input
     if (field?.format === 'integer' && (text.includes('.') || text.includes(','))) {
       return;
     }
-    const nextValue = text === '' ? null : Number(text);
+    const nextValue = text === '' ? null : Number(text.replace(',', '.'));
     onChange(nextValue);
   };
 
   return (
     <TextInput
-      value={value === null || value === undefined ? '' : String(value)}
+      value={
+        value === null || value === undefined
+          ? ''
+          : String(value).replace('.', locale === 'en' ? '.' : ',')
+      }
       onChangeText={handleChange}
       onKeyPress={onKeyDown}
       keyboardType="numeric"
