@@ -11,6 +11,7 @@ import Svg, {
   Text as SvgText,
 } from "react-native-svg";
 import {
+  BUILDING_PLAN_ZOOM_LIMITS,
   BuildingPlanCanvasController,
   settleBuildingPlanQuestions,
 } from "form0-core";
@@ -343,13 +344,19 @@ export function BuildingPlanCanvas({
         {button("Zoom in", () =>
           runtime.current?.touch.setViewport({
             ...viewport,
-            scale: Math.min(4, viewport.scale * 1.25),
+            scale: Math.min(
+              BUILDING_PLAN_ZOOM_LIMITS.max,
+              viewport.scale * 1.25,
+            ),
           }),
         )}
         {button("Zoom out", () =>
           runtime.current?.touch.setViewport({
             ...viewport,
-            scale: Math.max(0.25, viewport.scale / 1.25),
+            scale: Math.max(
+              BUILDING_PLAN_ZOOM_LIMITS.min,
+              viewport.scale / 1.25,
+            ),
           }),
         )}
         {button("Reset view", () =>

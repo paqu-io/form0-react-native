@@ -1,4 +1,7 @@
-import { buildingPlanPointFromViewport } from "form0-core";
+import {
+  BUILDING_PLAN_ZOOM_LIMITS,
+  buildingPlanPointFromViewport,
+} from "form0-core";
 
 const length = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const segmentPoint = (a, b, ratio) => ({
@@ -338,9 +341,9 @@ export function createBuildingPlanTouchController({
       const scale =
         touches.length > 1
           ? Math.max(
-              0.25,
+              BUILDING_PLAN_ZOOM_LIMITS.min,
               Math.min(
-                4,
+                BUILDING_PLAN_ZOOM_LIMITS.max,
                 (gesture.viewport.scale * length(touches[0], touches[1])) /
                   Math.max(1, gesture.initialDistance),
               ),
