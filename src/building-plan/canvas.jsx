@@ -52,7 +52,10 @@ export function BuildingPlanCanvas({
   onFocusRow,
   onAddFloor,
   onMessageBox,
+  // Geometry engine: the derived core when true; a floor screen's context carries its own.
+  derivedCommands: derivedCommandsOption = false,
 }) {
+  const derivedCommands = context?.derivedCommands ?? derivedCommandsOption;
   const presentation = useBuildingPlanPresentation();
   const { theme } = useTheme();
   const current = useRef({
@@ -96,6 +99,7 @@ export function BuildingPlanCanvas({
       meta,
       managedTransactions: true,
       editingPolicy: policyRef.current,
+      derivedCommands,
       confirmOpeningRemoval: (issue) =>
         new Promise((resolve) =>
           Alert.alert(
@@ -176,7 +180,8 @@ export function BuildingPlanCanvas({
       controller.dispose();
       runtime.current = null;
     };
-  }, [meta, context?.editor]);
+    // A controller keeps the engine it started with: a new engine needs a new controller.
+  }, [meta, context?.editor, derivedCommands]);
   useEffect(() => {
     runtime.current?.controller.syncFromState();
     runtime.current?.controller.emitUpdate();

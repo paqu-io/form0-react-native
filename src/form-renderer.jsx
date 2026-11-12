@@ -844,6 +844,8 @@ function FormRendererContent({
   imageResolver = null,
   mediaPicker = null,
   engineOptions,
+  // BuildingPlan geometry engine: the derived core when true (under test until the switch).
+  buildingPlanDerivedCommands = false,
 }) {
   const mainScroll = useKeyboardAwareScroll({
     scrollOffset: keyboardScrollOffset,
@@ -1723,6 +1725,7 @@ function FormRendererContent({
           controller.buildingPlan?.editor ||
           createBuildingPlanEditor({
             editingPolicy: { copyCustomAnswersAutomatically: true },
+            derivedCommands: buildingPlanDerivedCommands,
             meta,
             record: {
               values: {},
@@ -1752,6 +1755,7 @@ function FormRendererContent({
           meta,
           path,
           scopeId,
+          derivedCommands: buildingPlanDerivedCommands,
           evaluator:
             controller.buildingPlan?.evaluator ||
             createRecordEvaluator({
@@ -1795,7 +1799,13 @@ function FormRendererContent({
         }),
       });
     },
-    [engineOptions, pushRepeatableScreen, diagnosticGeneration, finalSchema]
+    [
+      engineOptions,
+      pushRepeatableScreen,
+      diagnosticGeneration,
+      finalSchema,
+      buildingPlanDerivedCommands,
+    ]
   );
 
   validationNavigateRef.current = (issue) => {
@@ -2792,6 +2802,7 @@ function FormRendererContent({
           context?.editor ||
           createBuildingPlanEditor({
             editingPolicy: { copyCustomAnswersAutomatically: true },
+            derivedCommands: buildingPlanDerivedCommands,
             meta,
             record: {
               values: {},
@@ -2830,7 +2841,7 @@ function FormRendererContent({
           (buildingPlanRemoval?.warning ? '\n\n' + buildingPlanRemoval.warning : ''),
       });
     },
-    [getRepeatableEntryTitle]
+    [getRepeatableEntryTitle, buildingPlanDerivedCommands]
   );
 
   const dismissRepeatableRemoval = useCallback(() => {
@@ -2958,6 +2969,7 @@ function FormRendererContent({
             meta={planMeta}
             record={{ values, repeatable: repeatableState }}
             readOnly={isReadOnly}
+            derivedCommands={buildingPlanDerivedCommands}
             onAddFloor={() => {
               const draft = createEmptyRepeatableInstance(floorInfo);
               openRepeatableEditor({

@@ -272,4 +272,36 @@ export function runBuildingPlanEditorTests(FormRenderer) {
       expect(screen.queryByText('Observations', { exact: true })).toBeNull();
       expect(screen.queryByRole('button', { name: 'Save', exact: true })).toBeNull();
     });
+  // Removing a room's boundary wall row: the derived core refuses (K1); today's engine allows it.
+  for (const derived of [false, true])
+    it(`Native BuildingPlan edits run on the ${derived ? 'derived core' : 'current engine'} the host asks for`, async () => {
+      const { schema, record } = fixture(true);
+      render(
+        <FormRenderer
+          schema={schema}
+          mode="edit"
+          repeatableEntryMode="edit"
+          buildingPlanDerivedCommands={derived}
+          initialSnapshot={{ raw_values: {}, repeatable: record.repeatable }}
+          engineOptions={{ events: { recordKind: 'existing' }, diagnostics: { console: false } }}
+        />
+      );
+      for (let level = 0; level < 3; level++)
+        fireEvent.click(await screen.findByRole('button', { name: 'View', exact: true }));
+      const rooms = screen.getByText('Rooms', { exact: true }).closest('div').parentElement;
+      fireEvent.click(within(rooms).getByRole('button', { name: 'View', exact: true }));
+      await screen.findByText('Rooms 1');
+      fireEvent.click(screen.getAllByRole('button', { name: 'View', exact: true }).at(-1));
+      const walls = (await screen.findByText('Walls', { exact: true })).closest('div').parentElement;
+      fireEvent.click(within(walls).getByRole('button', { name: 'View', exact: true }));
+      await screen.findByText('Walls 1');
+      // Screens stack: the last Remove belongs to the wall row on top.
+      fireEvent.click(screen.getAllByText('Remove', { exact: true }).at(-1));
+      const refusal = /boundary walls follow its outline/;
+      if (derived) expect(await screen.findByText(refusal)).toBeTruthy();
+      else {
+        await screen.findAllByText('Remove', { exact: true });
+        expect(screen.queryByText(refusal)).toBeNull();
+      }
+    });
 }
