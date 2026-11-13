@@ -449,10 +449,35 @@ test("touch termination discards the complete preview without committing or navi
   assert.equal(f.commits(), 0);
   assert.equal(f.controller.getSnapshot().rooms[0].rect.x, 0);
 });
-test("a tap navigates to the ordinary row while two-finger pan and zoom never edit records", async () => {
+test("a tap selects, a double tap opens the ordinary row, and two-finger pan and zoom never edit records", async () => {
   const f = fixture();
-  f.touch.begin([{ x: 80, y: 70 }]);
-  await f.touch.end([{ x: 80, y: 70 }]);
+  let clock = 1000;
+  const touch = createBuildingPlanTouchController({
+    controller: f.controller,
+    now: () => clock,
+  });
+  const tap = async (point = { x: 80, y: 70 }) => {
+    touch.begin([point]);
+    await touch.end([point]);
+  };
+  await tap();
+  assert.ok(touch.getSelection());
+  assert.equal(f.focused(), 0);
+  clock += 200;
+  await tap();
+  assert.equal(f.focused(), 1);
+  // After a double tap the next tap starts again; a slow second tap does not open.
+  clock += 200;
+  await tap();
+  clock += 1000;
+  await tap();
+  assert.equal(f.focused(), 1);
+  // Two quick taps on different items do not open either.
+  clock += 1000;
+  await tap();
+  clock += 100;
+  await tap({ x: 20, y: 70 });
+  assert.notEqual(touch.getSelection().id, undefined);
   assert.equal(f.focused(), 1);
   const before = f.record();
   f.touch.begin([
@@ -485,6 +510,27 @@ test("native drawing tools create canonical room-owned columns and beams, and on
   assert.equal(view.beams.length, 1);
   assert.equal(view.doors.length, 1);
   assert.equal(f.commits(), 3);
+  // New items are selected, not opened.
+  assert.equal(f.focused(), 0);
+  assert.deepEqual(f.touch.getSelection(), {
+    collection: "doors",
+    id: view.doors[0].id,
+  });
+});
+
+test("where corners cannot be edited (a floor screen) a tap at a room's corner never selects the corner", async () => {
+  const f = fixture();
+  const at = { x: 20, y: 20 };
+  f.touch.begin([at]);
+  await f.touch.end([at]);
+  assert.equal(f.touch.getSelection().collection, "corners");
+  const touch = createBuildingPlanTouchController({
+    controller: f.controller,
+    canEdit: (hit) => hit?.collection !== "corners",
+  });
+  touch.begin([at]);
+  await touch.end([at]);
+  assert.notEqual(touch.getSelection()?.collection, "corners");
 });
 
 test("touch edits preview the complete partial shared layout and cancellation restores both rooms", () => {

@@ -42,6 +42,12 @@ const TOOLS = [
   ["column", "Column"],
   ["beam", "Beam"],
 ];
+// Magnetic alignment and edge auto-pan are always on (no toggle until the UI revamp).
+const EDITING_POLICY = Object.freeze({
+  snapping: true,
+  edgeAutoPan: true,
+  copyCustomAnswersAutomatically: true,
+});
 
 /** Uses the same record transaction and ordinary row navigation as the form editor. */
 export function BuildingPlanCanvas({
@@ -79,13 +85,6 @@ export function BuildingPlanCanvas({
   const [mode, setMode] = useState("select");
   const [width, setWidth] = useState(320);
   const [issues, setIssues] = useState([]);
-  const [editingPolicy, setEditingPolicy] = useState({
-    snapping: true,
-    edgeAutoPan: true,
-    copyCustomAnswersAutomatically: true,
-  });
-  const policyRef = useRef(editingPolicy);
-  policyRef.current = editingPolicy;
   const [dimensions, setDimensions] = useState({ width: "", height: "" });
   const [cutDistance, setCutDistance] = useState("");
   const runtime = useRef(null);
@@ -98,7 +97,7 @@ export function BuildingPlanCanvas({
     const controller = new BuildingPlanCanvasController({
       meta,
       managedTransactions: true,
-      editingPolicy: policyRef.current,
+      editingPolicy: EDITING_POLICY,
       derivedCommands,
       confirmOpeningRemoval: (issue) =>
         new Promise((resolve) =>
@@ -186,9 +185,6 @@ export function BuildingPlanCanvas({
     runtime.current?.controller.syncFromState();
     runtime.current?.controller.emitUpdate();
   }, [record]);
-  useEffect(() => {
-    runtime.current?.controller.setEditingPolicy(editingPolicy);
-  }, [editingPolicy]);
   const touches = (event) => {
     const raw = event.nativeEvent.touches?.length
       ? event.nativeEvent.touches
@@ -261,10 +257,11 @@ export function BuildingPlanCanvas({
           selectedWall.points[1].y - selectedWall.points[0].y,
         ) / 32
       : null;
-  const cornerRoomId =
-    context && context.editor.resolveRow(context.path).node.nodeKey === "rooms"
-      ? context.editor.resolveRow(context.path).model.id
-      : selectedRoom?.id || selectedWall?.roomId;
+  // Corners and dimensions are edited in a room's screen only; a floor screen draws and moves
+  // rooms (as web's floor dialog does).
+  const scopeRow = context ? context.editor.resolveRow(context.path) : null;
+  const roomScope = scopeRow?.node.nodeKey === "rooms";
+  const cornerRoomId = roomScope ? scopeRow.model.id : null;
   useEffect(() => {
     if (selectedWallLength != null)
       setCutDistance(String(selectedWallLength / 2));
@@ -371,16 +368,6 @@ export function BuildingPlanCanvas({
           setFreeCorners(!freeCorners);
           runtime.current?.touch.setFreeCorners(!freeCorners);
         })}
-        {["snapping", "edgeAutoPan"].map((key) =>
-          button(
-            `${key === "snapping" ? "Magnetic alignment" : "Edge auto-pan"}: ${editingPolicy[key] ? "on" : "off"}`,
-            () =>
-              setEditingPolicy((policy) => ({
-                ...policy,
-                [key]: !policy[key],
-              })),
-          ),
-        )}
       </View>
       {scene.floors.length > 1 && (
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
@@ -656,7 +643,7 @@ export function BuildingPlanCanvas({
           </G>
         </Svg>
       </View>
-      {selectedRoom && !readOnly && context && (
+      {selectedRoom && !readOnly && roomScope && (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
           <TextInput
             accessibilityLabel="Room width in metres"

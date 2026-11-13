@@ -40,6 +40,9 @@ const inside = (point, vertices) => {
   return result;
 };
 
+// A second tap on the same item within this time opens its row (double tap).
+const DOUBLE_TAP_MS = 350;
+
 /** Platform-independent touch interpretation; all accepted geometry goes through core. */
 export function createBuildingPlanTouchController({
   controller,
@@ -47,6 +50,7 @@ export function createBuildingPlanTouchController({
   onViewport = () => {},
   canEdit = () => true,
   scopeRoomId = () => null,
+  now = () => Date.now(),
 }) {
   let viewport = { x: 20, y: 20, scale: 1 };
   let mode = "select";
@@ -55,6 +59,7 @@ export function createBuildingPlanTouchController({
   let draft = null;
   let lastTouches = [];
   let freeCorners = false;
+  let lastTap = null;
   const snapshot = () => controller.getSnapshot();
   const world = (point) => buildingPlanPointFromViewport(point, viewport);
   const notify = () => onChange({ selection, draft });
@@ -99,7 +104,8 @@ export function createBuildingPlanTouchController({
   }
   function hitTest(point) {
     const view = snapshot();
-    if (mode === "select") {
+    // Where corners cannot be edited (a floor screen, the section view), a tap there is the room's.
+    if (mode === "select" && canEdit({ collection: "corners" })) {
       const corner = controller.getCornerPlacement?.(point, {
         roomId: scopeRoomId(),
         zoom: viewport.scale,
@@ -425,10 +431,25 @@ export function createBuildingPlanTouchController({
     }
     notify();
   }
+  // A new item is selected, not opened: drawing several in a row is not interrupted.
   async function created(collection, result) {
     const item = await result;
-    if (item) controller.focus(collection, item.id);
+    if (item) selection = { collection, id: item.id };
     return item;
+  }
+  // A tap selects (on touch start); a second tap on the same item soon after opens its row.
+  function tapped(hit) {
+    const target =
+      hit.collection === "corners"
+        ? { collection: "rooms", id: hit.item.roomId }
+        : { collection: hit.collection, id: hit.item.id };
+    const time = now();
+    const double =
+      lastTap?.collection === target.collection &&
+      lastTap.id === target.id &&
+      time - lastTap.time <= DOUBLE_TAP_MS;
+    lastTap = double ? null : { ...target, time };
+    if (double) controller.focus(target.collection, target.id);
   }
   async function end(touches = []) {
     if (!gesture) return;
@@ -437,6 +458,7 @@ export function createBuildingPlanTouchController({
     const pending = draft;
     gesture = null;
     draft = null;
+    if (current.pan || current.moved || !current.hit) lastTap = null;
     if (current.pan) {
       controller.clearPreview();
       notify();
@@ -444,15 +466,7 @@ export function createBuildingPlanTouchController({
     }
     try {
       if (!canEdit(current.hit)) {
-        if (current.hit && !current.moved)
-          controller.focus(
-            current.hit.collection === "corners"
-              ? "rooms"
-              : current.hit.collection,
-            current.hit.collection === "corners"
-              ? current.hit.item.roomId
-              : current.hit.item.id,
-          );
+        if (current.hit && !current.moved) tapped(current.hit);
         return;
       }
       if (pending?.type === "pin") controller.toggleWallPin(pending.wallId);
@@ -515,15 +529,7 @@ export function createBuildingPlanTouchController({
               },
             ),
           );
-      } else if (current.hit && !current.moved)
-        controller.focus(
-          current.hit.collection === "corners"
-            ? "rooms"
-            : current.hit.collection,
-          current.hit.collection === "corners"
-            ? current.hit.item.roomId
-            : current.hit.item.id,
-        );
+      } else if (current.hit && !current.moved) tapped(current.hit);
     } finally {
       controller.clearPreview();
       notify();
@@ -557,6 +563,7 @@ export function createBuildingPlanTouchController({
     cancel() {
       gesture = null;
       draft = null;
+      lastTap = null;
       controller.clearPreview({ clearIssues: true });
       notify();
     },
