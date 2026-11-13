@@ -8,7 +8,7 @@ import {
   writeBuildingPlanRecord,
 } from 'form0-core';
 
-function fixture(withRoom = false, withCut = false) {
+function fixture(withRoom = false, withCut = false, withSecondRoom = false) {
   const schema = {
     form: {
       name: 'Building',
@@ -50,6 +50,12 @@ function fixture(withRoom = false, withCut = false) {
       ...(withCut
         ? { values: { room_name: { choice: [{ value: 'bedroom', label: 'Bedroom' }], other: [] } } }
         : {}),
+    });
+  if (withSecondRoom)
+    domain.apply({
+      type: 'create_room',
+      floorId: domain.getSnapshot().floors[0].id,
+      rectangle: { x: 6, y: 0, width: 4, height: 3 },
     });
   if (withCut) {
     const floor = domain.getSnapshot().floors[0];
@@ -288,6 +294,27 @@ export function runBuildingPlanEditorTests(FormRenderer) {
       expect(screen.queryByText('Observations', { exact: true })).toBeNull();
       expect(screen.queryByRole('button', { name: 'Save', exact: true })).toBeNull();
     });
+  // Mobile round 2026-11-13, issue 1: every room screen was titled "Rooms 1".
+  it('Native titles a room screen with its position on the floor', async () => {
+    const { schema, record } = fixture(true, false, true);
+    render(
+      <FormRenderer
+        schema={schema}
+        mode="edit"
+        repeatableEntryMode="edit"
+        initialSnapshot={{ raw_values: {}, repeatable: record.repeatable }}
+        engineOptions={{ events: { recordKind: 'existing' }, diagnostics: { console: false } }}
+      />
+    );
+    for (let level = 0; level < 3; level++)
+      fireEvent.click(await screen.findByRole('button', { name: 'View', exact: true }));
+    const rooms = screen.getByText('Rooms', { exact: true }).closest('div').parentElement;
+    fireEvent.click(within(rooms).getByRole('button', { name: 'View', exact: true }));
+    await screen.findByText('Rooms 2');
+    fireEvent.click(screen.getAllByRole('button', { name: 'View', exact: true }).at(-1));
+    expect(await screen.findByRole('button', { name: 'Rooms 2', exact: true })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Rooms 1', exact: true })).toBeNull();
+  });
   // Mobile round 2026-11-13, issue 2: the page's Save submitted the whole record.
   it('Native BuildingPlanSection page goes Back like a plain section and never submits', async () => {
     const { schema, record } = fixture(true);

@@ -1705,6 +1705,11 @@ function FormRendererContent({
       buildingPlanFocusPath,
     }) => {
       const frozenParentPath = Array.isArray(parentPath) ? cloneDeep(parentPath) : [];
+      // The row's position names its screen ("Rooms 2") and its change events. Callers that do
+      // not know it (a canvas double tap) get it from the row's siblings; a new row comes last.
+      const siblings = controller?.getInstances?.(repeatableKey, frozenParentPath) || [];
+      const position = siblings.findIndex((row) => row.id === instanceId);
+      const resolvedIndex = instanceIndex ?? (position >= 0 ? position : siblings.length);
       let resolvedInitialInstance =
         mode === 'edit'
           ? cloneDeep(
@@ -1778,6 +1783,7 @@ function FormRendererContent({
         repeatableKey,
         repInfo,
         instanceId,
+        instanceIndex: resolvedIndex,
         mode,
         draft: resolvedInitialInstance,
         initialInstance: resolvedInitialInstance,
@@ -1789,12 +1795,7 @@ function FormRendererContent({
           parentPath: frozenParentPath,
           repeatableKey,
           instance: resolvedInitialInstance,
-          index:
-            instanceIndex ??
-            controller
-              ?.getInstances?.(repeatableKey, frozenParentPath)
-              ?.findIndex((row) => row.id === instanceId) ??
-            0,
+          index: resolvedIndex,
         }),
       });
     },
