@@ -81,7 +81,6 @@ import { BuildingPlanCanvas } from './building-plan/canvas.jsx';
 
 const SECTION_TYPES = new Set(['Section', 'BuildingPlanSection']);
 const SECTION_LIKE_TYPES = new Set(['Section', 'RepeatableSection', 'BuildingPlanSection']);
-const SPECIAL_SECTION_TYPES = new Set(['RepeatableSection', 'BuildingPlanSection']);
 const REPEATABLE_TYPE = 'RepeatableSection';
 const KEYBOARD_BEHAVIOR = Platform.OS === 'ios' ? 'padding' : 'height';
 const KEYBOARD_DISMISS_MODE = Platform.OS === 'ios' ? 'interactive' : 'on-drag';
@@ -1157,15 +1156,14 @@ function FormRendererContent({
   const activeDrilldownSectionInfo = activeDrilldownSectionId
     ? sectionMetadata[activeDrilldownSectionId]
     : null;
-  const isSpecialSectionActive =
-    activeDrilldownSectionInfo && SPECIAL_SECTION_TYPES.has(activeDrilldownSectionInfo.type);
   const drilldownDepth = activeDrilldownPath.length;
   const isRootPage = drilldownDepth === 0;
-  const isFirstSpecialPage = drilldownDepth === 1 && isSpecialSectionActive;
-  const isNestedDrilldownPage =
-    drilldownDepth > 0 && (!isSpecialSectionActive || drilldownDepth > 1);
+  // A first-level RepeatableSection page is its list (Back, + Add). Every other drill-down page,
+  // a BuildingPlanSection's included, is a nested page (Back, no Save): the record is submitted
+  // from the root only.
   const isRepeatableFirstPage =
-    isFirstSpecialPage && activeDrilldownSectionInfo?.type === 'RepeatableSection';
+    drilldownDepth === 1 && activeDrilldownSectionInfo?.type === REPEATABLE_TYPE;
+  const isNestedDrilldownPage = drilldownDepth > 0 && !isRepeatableFirstPage;
 
   // Drilldown navigation functions
   const pushDrilldownSection = useCallback(
@@ -3125,7 +3123,6 @@ function FormRendererContent({
                 renderMainFormContent={renderMainFormContent}
                 // Drilldown state props
                 isRootPage={isRootPage}
-                isFirstSpecialPage={isFirstSpecialPage}
                 isNestedDrilldownPage={isNestedDrilldownPage}
                 isRepeatableFirstPage={isRepeatableFirstPage}
                 activeDrilldownSectionInfo={activeDrilldownSectionInfo}
@@ -3171,7 +3168,6 @@ function FormRendererInner({
   renderMainFormContent,
   // Drilldown state props
   isRootPage,
-  isFirstSpecialPage,
   isNestedDrilldownPage,
   isRepeatableFirstPage,
   activeDrilldownSectionInfo,
@@ -3187,21 +3183,12 @@ function FormRendererInner({
     let rightAction = null;
     let secondaryRightAction = null;
 
-    // Left action: Back or Cancel based on drilldown state
+    // Left action: Back on every drill-down page, Cancel on the root
     if (isNestedDrilldownPage || isRepeatableFirstPage) {
-      // Nested drilldown or repeatable first page: show Back button
       leftAction = {
         id: 'back',
         label: 'Back',
         variant: 'back',
-        onPress: popDrilldownLevel,
-      };
-    } else if (isFirstSpecialPage) {
-      // First special page (non-repeatable): show Cancel
-      leftAction = {
-        id: 'cancel-section',
-        label: 'Cancel',
-        variant: 'cancel',
         onPress: popDrilldownLevel,
       };
     } else if (isRootPage && typeof requestCancel === 'function') {
@@ -3224,24 +3211,11 @@ function FormRendererInner({
       return { leftAction, rightAction, secondaryRightAction };
     }
 
-    // Right action: Submit or Save based on context (edit mode only)
+    // Right action: Submit or Save on the root only (edit mode only)
     if (isRootPage && typeof handlePrimaryAction === 'function') {
       rightAction = {
         id: primaryActionMode === 'save' ? 'save' : 'submit',
         label: primaryActionLabel,
-        variant: 'primary',
-        onPress: handlePrimaryAction,
-        disabled: !canPrimaryAction,
-      };
-    } else if (
-      isFirstSpecialPage &&
-      !isRepeatableFirstPage &&
-      typeof handlePrimaryAction === 'function'
-    ) {
-      // Drilldown section (non-repeatable): show Save
-      rightAction = {
-        id: 'save-section',
-        label: 'Save',
         variant: 'primary',
         onPress: handlePrimaryAction,
         disabled: !canPrimaryAction,
@@ -3254,7 +3228,6 @@ function FormRendererInner({
     canPrimaryAction,
     enterEditMode,
     handlePrimaryAction,
-    isFirstSpecialPage,
     isNestedDrilldownPage,
     isReadOnly,
     isRepeatableFirstPage,

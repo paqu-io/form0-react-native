@@ -8,11 +8,9 @@ const HIT_SLOP = { top: 12, bottom: 12, left: 12, right: 12 };
 // Map action IDs to icons
 const ACTION_ICONS = {
   back: ChevronLeft,
-  'cancel-section': XCircle,
   'cancel-root': XCircle,
   cancel: XCircle,
   submit: SendHorizontal,
-  'save-section': Save,
   save: Save,
   'add-repeatable': Plus,
   add: Plus,

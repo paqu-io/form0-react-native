@@ -1,6 +1,6 @@
 import React from 'react';
 import { cleanup, fireEvent, render, screen, within, waitFor } from '@testing-library/react';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import {
   createBuildingPlanSession,
   expandBuildingPlanSchema,
@@ -272,6 +272,28 @@ export function runBuildingPlanEditorTests(FormRenderer) {
       expect(screen.queryByText('Observations', { exact: true })).toBeNull();
       expect(screen.queryByRole('button', { name: 'Save', exact: true })).toBeNull();
     });
+  // Mobile round 2026-11-13, issue 2: the page's Save submitted the whole record.
+  it('Native BuildingPlanSection page goes Back like a plain section and never submits', async () => {
+    const { schema, record } = fixture(true);
+    const onSubmit = vi.fn(async () => ({}));
+    render(
+      <FormRenderer
+        schema={schema}
+        mode="edit"
+        onSubmit={onSubmit}
+        initialSnapshot={{ raw_values: {}, repeatable: record.repeatable }}
+        engineOptions={{ events: { recordKind: 'existing' }, diagnostics: { console: false } }}
+      />
+    );
+    expect(await screen.findByRole('button', { name: 'Submit', exact: true })).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: 'View', exact: true }));
+    const back = await screen.findByRole('button', { name: 'Back', exact: true });
+    for (const name of ['Save', 'Cancel', 'Submit'])
+      expect(screen.queryByRole('button', { name, exact: true })).toBeNull();
+    fireEvent.click(back);
+    expect(await screen.findByRole('button', { name: 'Submit', exact: true })).toBeTruthy();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
   // Removing a room's boundary wall row: the derived core refuses (K1); today's engine allows it.
   for (const derived of [false, true])
     it(`Native BuildingPlan edits run on the ${derived ? 'derived core' : 'current engine'} the host asks for`, async () => {
