@@ -78,7 +78,6 @@ import {
   isBuildingPlanInternalCollection,
 } from 'form0-core';
 import { BuildingPlanCanvas } from './building-plan/canvas.jsx';
-import { openBuildingPlanEditorRow } from './building-plan/open-editor-row.js';
 import { pickOwnedValues } from './utils/value-updates.js';
 
 const SECTION_TYPES = new Set(['Section', 'BuildingPlanSection']);
@@ -1742,7 +1741,7 @@ function FormRendererContent({
             ]
           : [{ key: repeatableKey, id: resolvedInitialInstance.id }];
         const scopeId = generateUuidV7();
-        const opened = openBuildingPlanEditorRow(editor, {
+        const opened = editor.openRow({
           path,
           scopeId,
           parentScopeId: controller.buildingPlan?.scopeId || null,

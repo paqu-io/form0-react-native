@@ -2,7 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FIELD_SPECS } from 'form0-core';
 import { auditField } from './fixtures/consumer-compatibility.js';
-import { normalizeUpdates, normalizeLoadedValue, scopeFields } from '../src/utils/value-updates.js';
+import {
+  normalizeUpdates,
+  normalizeLoadedValue,
+  pickOwnedValues,
+  scopeFields,
+} from '../src/utils/value-updates.js';
 import { normalizeChoiceOperationValue } from '../src/utils/choice-operation-values.js';
 
 const choices = [
@@ -59,4 +64,17 @@ test('Native ownership lookup excludes ancestors and siblings from row setters',
   assert.equal(local.has('countries'), true);
   assert.throws(() => normalizeUpdates(local, { country: 'it' }), TypeError);
   assert.equal(normalizeUpdates(local, { countries: ['it'] }).countries.choices[0].value, 'it');
+});
+
+// A BuildingPlan row copied into its screen's engine may carry keys the screen does not own.
+test('pickOwnedValues keeps only the fields the scope owns', () => {
+  const fields = new Map([
+    ['name', {}],
+    ['height', {}],
+  ]);
+  assert.deepEqual(pickOwnedValues(fields, { name: 'A', height: 3, system_section: null }), {
+    name: 'A',
+    height: 3,
+  });
+  assert.deepEqual(pickOwnedValues(undefined, { name: 'A' }), {});
 });
