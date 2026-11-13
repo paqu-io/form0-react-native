@@ -825,7 +825,7 @@ function FormRendererContent({
   forceShowNavigationPanel = false,
   fieldKeyMode = DEFAULT_FIELD_KEY_MODE,
   mode: modeProp = 'edit',
-  repeatableEntryMode = 'readonly',
+  repeatableEntryMode,
   keyboardScrollOffset = DEFAULT_SCROLL_OFFSET,
   debug = false,
   onSchemaReady,
@@ -3059,7 +3059,8 @@ function FormRendererContent({
               labelPosition={labelPosition}
               labelWidthPercent={labelWidthPercent}
               readOnly={isReadOnly || screen.controller?.canEdit?.() === false}
-              initialMode={repeatableEntryMode}
+              // Existing rows open in the record's current mode unless the host asks otherwise.
+              initialMode={repeatableEntryMode ?? interactionMode}
               validateBeforeSave
               keyboardScrollOffset={keyboardScrollOffset}
               theme={theme}

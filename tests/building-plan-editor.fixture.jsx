@@ -294,6 +294,27 @@ export function runBuildingPlanEditorTests(FormRenderer) {
       expect(screen.queryByText('Observations', { exact: true })).toBeNull();
       expect(screen.queryByRole('button', { name: 'Save', exact: true })).toBeNull();
     });
+  // Mobile round 2026-11-13, issue 4: rows opened read-only while the record was being edited.
+  for (const rootMode of ['edit', 'readonly'])
+    it(`Native floor rows follow the record's mode by default (${rootMode} record)`, async () => {
+      const { schema, record } = fixture(true);
+      render(
+        <FormRenderer
+          schema={schema}
+          mode={rootMode}
+          initialSnapshot={{ raw_values: {}, repeatable: record.repeatable }}
+          engineOptions={{ events: { recordKind: 'existing' }, diagnostics: { console: false } }}
+        />
+      );
+      // A record opened in view mode: its Edit puts the record, and so its rows, in edit mode.
+      if (rootMode === 'readonly')
+        fireEvent.click(await screen.findByRole('button', { name: 'Edit', exact: true }));
+      for (let level = 0; level < 3; level++)
+        fireEvent.click(await screen.findByRole('button', { name: 'View', exact: true }));
+      expect(await screen.findByLabelText('Building plan canvas')).toBeTruthy();
+      expect(await screen.findByRole('button', { name: 'Save', exact: true })).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Edit', exact: true })).toBeNull();
+    });
   // Mobile round 2026-11-13, issue 1: every room screen was titled "Rooms 1".
   it('Native titles a room screen with its position on the floor', async () => {
     const { schema, record } = fixture(true, false, true);

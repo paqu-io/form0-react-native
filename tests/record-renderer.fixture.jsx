@@ -219,6 +219,7 @@ export function runNativeRecordRendererTests(FormRenderer, field, repeatable, se
       <FormRenderer
         schema={form}
         initialSnapshot={seed}
+        repeatableEntryMode="readonly"
         onSnapshotChange={snapshots}
         engineOptions={{events: { recordKind: 'existing' },  security, diagnostics: { console: false } }}
       />
@@ -373,6 +374,7 @@ export function runNativeRecordRendererTests(FormRenderer, field, repeatable, se
         <FormRenderer
           schema={schema(true)}
           initialSnapshot={seed}
+          repeatableEntryMode="readonly"
           onSnapshotChange={snapshots}
           submissionOptions={{ allowRetain: true }}
           engineOptions={{
