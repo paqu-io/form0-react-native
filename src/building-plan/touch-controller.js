@@ -50,6 +50,8 @@ export function createBuildingPlanTouchController({
   onViewport = () => {},
   canEdit = () => true,
   scopeRoomId = () => null,
+  // Whether a drag on a room's body moves the room (a floor screen) or does nothing (a room's screen).
+  canMoveRooms = () => true,
   now = () => Date.now(),
 }) {
   let viewport = { x: 20, y: 20, scale: 1 };
@@ -392,6 +394,7 @@ export function createBuildingPlanTouchController({
     else if (mode === "wall" || mode === "beam")
       draft = { type: mode, start: gesture.start, end };
     else if (gesture.hit?.collection === "rooms") {
+      if (mode !== "resize" && !canMoveRooms()) return;
       const room = gesture.hit.item;
       draft = {
         type: "room-edit",

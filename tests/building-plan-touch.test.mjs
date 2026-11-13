@@ -290,6 +290,26 @@ test("touch movement previews without form writes and commits once at release", 
   assert.equal(f.controller.getSnapshot().rooms[0].rect.x, 20);
 });
 
+test("in a room's screen a drag on the room's body does not move it; Resize still resizes it", async () => {
+  const f = fixture();
+  const touch = createBuildingPlanTouchController({
+    controller: f.controller,
+    canMoveRooms: () => false,
+  });
+  const before = f.record();
+  touch.begin([{ x: 80, y: 70 }]);
+  for (let i = 1; i <= 10; i++) touch.move([{ x: 80 + i * 2, y: 70 }]);
+  await touch.end([{ x: 100, y: 70 }]);
+  assert.deepEqual(f.record(), before);
+  assert.equal(f.commits(), 0);
+  assert.equal(f.controller.getSnapshot().rooms[0].rect.x, 0);
+  touch.setMode("resize");
+  touch.begin([{ x: 80, y: 70 }]);
+  touch.move([{ x: 120, y: 90 }]);
+  await touch.end([{ x: 120, y: 90 }]);
+  assert.equal(f.commits(), 1);
+});
+
 test("touch jog creation shares the existing adjacent physical wall with one thickness", async () => {
   const f = fixture(true),
     initial = f.controller.getSnapshot();

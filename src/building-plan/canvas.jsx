@@ -13,6 +13,7 @@ import Svg, {
 import {
   BUILDING_PLAN_ZOOM_LIMITS,
   BuildingPlanCanvasController,
+  buildingPlanLabelPlacement,
   settleBuildingPlanQuestions,
 } from "form0-core";
 import { useTheme } from "../theme-context.jsx";
@@ -42,6 +43,30 @@ const TOOLS = [
   ["column", "Column"],
   ["beam", "Beam"],
 ];
+// A room's name goes inside the room, clear of its walls (form0-core). The text keeps its size on
+// screen unless the room is too small for it; its width is estimated at 0.6 em per character.
+function roomLabel(room, zoom) {
+  const fontSize = 12 / zoom;
+  const { x, y, width, height } = room.rect;
+  const outline = room.vertices?.length
+    ? room.vertices
+    : [
+        { x, y },
+        { x: x + width, y },
+        { x: x + width, y: y + height },
+        { x, y: y + height },
+      ];
+  const characters = String(room.displayLabel ?? "").length;
+  const placement = buildingPlanLabelPlacement(outline, {
+    width: characters * fontSize * 0.6,
+    height: fontSize * 1.2,
+  }) || { x: x + width / 2, y: y + height / 2, scale: 1 };
+  return {
+    x: placement.x,
+    y: placement.y,
+    fontSize: fontSize * placement.scale,
+  };
+}
 // Magnetic alignment and edge auto-pan are always on (no toggle until the UI revamp).
 const EDITING_POLICY = Object.freeze({
   snapping: true,
@@ -159,6 +184,14 @@ export function BuildingPlanCanvas({
         if (!context) return null;
         const target = context.editor.resolveRow(context.path);
         return target.node.nodeKey === "rooms" ? target.model.id : null;
+      },
+      // A room is moved on its floor's screen; its own screen resizes it.
+      canMoveRooms: () => {
+        const context = current.current.context;
+        return (
+          !context ||
+          context.editor.resolveRow(context.path).node.nodeKey !== "rooms"
+        );
       },
     });
     touch.setFreeCorners(freeCornersRef.current);
@@ -303,6 +336,9 @@ export function BuildingPlanCanvas({
     y: room.rect.y + v * room.rect.height,
   });
   const ghost = interaction.draft;
+  const roomLabels = new Map(
+    scene.rooms.map((room) => [room.id, roomLabel(room, viewport.scale)]),
+  );
   return (
     <View style={{ marginBottom: 16, gap: 8 }}>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
@@ -421,10 +457,11 @@ export function BuildingPlanCanvas({
                   strokeWidth={2 / viewport.scale}
                 />
                 <SvgText
-                  x={room.rect.x + room.rect.width / 2}
-                  y={room.rect.y + room.rect.height / 2}
+                  x={roomLabels.get(room.id).x}
+                  y={roomLabels.get(room.id).y}
+                  dy={roomLabels.get(room.id).fontSize * 0.35}
                   textAnchor="middle"
-                  fontSize={12 / viewport.scale}
+                  fontSize={roomLabels.get(room.id).fontSize}
                   fill={theme.color.foreground}
                 >
                   {room.displayLabel}
