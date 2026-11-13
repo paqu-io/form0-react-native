@@ -78,6 +78,8 @@ import {
   isBuildingPlanInternalCollection,
 } from 'form0-core';
 import { BuildingPlanCanvas } from './building-plan/canvas.jsx';
+import { openBuildingPlanEditorRow } from './building-plan/open-editor-row.js';
+import { pickOwnedValues } from './utils/value-updates.js';
 
 const SECTION_TYPES = new Set(['Section', 'BuildingPlanSection']);
 const SECTION_LIKE_TYPES = new Set(['Section', 'RepeatableSection', 'BuildingPlanSection']);
@@ -1740,7 +1742,7 @@ function FormRendererContent({
             ]
           : [{ key: repeatableKey, id: resolvedInitialInstance.id }];
         const scopeId = generateUuidV7();
-        const opened = editor.openRow({
+        const opened = openBuildingPlanEditorRow(editor, {
           path,
           scopeId,
           parentScopeId: controller.buildingPlan?.scopeId || null,
@@ -3947,12 +3949,13 @@ function RepeatableEditorScreen({
       if (readOnly || !context.editor.hasEditor(context.scopeId)) return;
       const row = resolveBuildingPlanRow(context.editor.getRecord(), context.path);
       if (!row) return;
-      incomingPlanValues.current = JSON.stringify(row.values);
-      setValues(row.values);
+      const own = pickOwnedValues(screen.repInfo?.fields, row.values);
+      incomingPlanValues.current = JSON.stringify(own);
+      setValues(own);
       for (const [key, rows] of Object.entries(row.repeatable || {}))
         setRepeatableInstances(key, rows, []);
     });
-  }, [screen.buildingPlan, setValues, setRepeatableInstances, readOnly]);
+  }, [screen.buildingPlan, screen.repInfo, setValues, setRepeatableInstances, readOnly]);
   useEffect(() => {
     const editor = screen.buildingPlan?.editor;
     if (readOnly) editor?.cancelUIRequests();

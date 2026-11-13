@@ -64,6 +64,22 @@ function fixture(withRoom = false, withCut = false) {
   return { schema, meta, record };
 }
 
+/** A floor row's container keys, each null, as a record prepared before 2026-11-13 saved them. */
+function floorContainerNulls(schema) {
+  const plan = expandBuildingPlanSchema(schema).schema.form.elements[0];
+  const floors = plan.elements.find((element) => element.type === 'RepeatableSection');
+  const names = {};
+  const walk = (elements) => {
+    for (const element of elements) {
+      if (!['Section', 'RepeatableSection'].includes(element.type)) continue;
+      names[element.data_name] = null;
+      if (element.type === 'Section') walk(element.elements);
+    }
+  };
+  walk(floors.elements);
+  return names;
+}
+
 /** Platform-adapter editor proof. Actual touch and Hermes/device acceptance are separate. */
 export function runBuildingPlanEditorTests(FormRenderer) {
   afterEach(cleanup);
@@ -293,6 +309,40 @@ export function runBuildingPlanEditorTests(FormRenderer) {
     fireEvent.click(back);
     expect(await screen.findByRole('button', { name: 'Submit', exact: true })).toBeTruthy();
     expect(onSubmit).not.toHaveBeenCalled();
+  });
+  // Mobile round 2026-11-13, issue 2: the floor screen copied the whole saved row into its engine
+  // and the opening room's publish threw, leaving the room's editor scope open.
+  it('Native opens a room from an editable floor whose saved row carries container keys', async () => {
+    const { schema, meta, record } = fixture(true);
+    const floor = record.repeatable[meta.repeatablesByNodeKey.floors.preferredKey][0];
+    Object.assign(floor.values, floorContainerNulls(schema));
+    expect(Object.keys(floorContainerNulls(schema)).length).toBeGreaterThan(2);
+    const errors = [];
+    const spy = vi
+      .spyOn(console, 'error')
+      .mockImplementation((...args) => errors.push(args.map(String).join(' ')));
+    try {
+      render(
+        <FormRenderer
+          schema={schema}
+          mode="edit"
+          repeatableEntryMode="edit"
+          initialSnapshot={{ raw_values: {}, repeatable: record.repeatable }}
+          engineOptions={{ events: { recordKind: 'existing' }, diagnostics: { console: false } }}
+        />
+      );
+      for (let level = 0; level < 3; level++)
+        fireEvent.click(await screen.findByRole('button', { name: 'View', exact: true }));
+      const rooms = screen.getByText('Rooms', { exact: true }).closest('div').parentElement;
+      fireEvent.click(within(rooms).getByRole('button', { name: 'View', exact: true }));
+      await screen.findByText('Rooms 1');
+      fireEvent.click(screen.getAllByRole('button', { name: 'View', exact: true }).at(-1));
+      expect(await screen.findByText('Walls', { exact: true })).toBeTruthy();
+      expect(screen.queryByText(/value-update field/)).toBeNull();
+      expect(errors.filter((error) => /value-update field|child editor/.test(error))).toEqual([]);
+    } finally {
+      spy.mockRestore();
+    }
   });
   // Removing a room's boundary wall row: the derived core refuses (K1); today's engine allows it.
   for (const derived of [false, true])
