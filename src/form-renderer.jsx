@@ -81,6 +81,7 @@ import {
   generateUuidV7,
   isBuildingPlanInternalCollection,
   buildingPlanIssueFocus,
+  buildingPlanRowTitle,
 } from 'form0-core';
 import { BuildingPlanCanvas } from './building-plan/canvas.jsx';
 import { pickOwnedValues } from './utils/value-updates.js';
@@ -466,12 +467,14 @@ function hasSectionNodes(sectionTree = []) {
   return Array.isArray(sectionTree) && sectionTree.length > 0;
 }
 
+/** `presentField` shows plan fields as the canvas does ("Height [m]"). */
 function buildNavigationIssues(
   summary,
   sectionMetadata = {},
   fieldToSectionPath = {},
   pathLabeler,
-  resolveHiddenValue
+  resolveHiddenValue,
+  presentField
 ) {
   if (!summary?.hasErrors) {
     return [];
@@ -498,7 +501,10 @@ function buildNavigationIssues(
       fieldName,
       hidden: issue?.hidden === true,
       resolve: resolveHiddenValue,
-      label: issue?.field?.label || fieldName || `Issue ${index + 1}`,
+      label:
+        (issue?.field && presentField ? presentField(issue.field)?.label : issue?.field?.label) ||
+        fieldName ||
+        `Issue ${index + 1}`,
       message: issue?.message || issue?.errorMessage || 'Validation issue',
       instancePath: issue?.instancePath || [],
       sectionId,
@@ -853,7 +859,8 @@ function FormRendererContent({
   buildingPlanDerivedCommands = false,
 }) {
   // Automatic names of new plan rows (Room 1, Door 1) follow the renderer's language.
-  const buildingPlanLocale = useBuildingPlanPresentation().locale;
+  const buildingPlanPresentation = useBuildingPlanPresentation();
+  const buildingPlanLocale = buildingPlanPresentation.locale;
   const mainScroll = useKeyboardAwareScroll({
     scrollOffset: keyboardScrollOffset,
   });
@@ -1450,10 +1457,18 @@ function FormRendererContent({
         rootValidationSummary,
         sectionMetadata,
         fieldToSectionPath,
-        createInstancePathLabeler(finalSchema, recordCoordinator?.capture()),
+        createInstancePathLabeler(finalSchema, recordCoordinator?.capture(), {
+          rowTitle: (repeatableKey, row) =>
+            buildingPlanRowTitle({
+              metadata: getBuildingPlanMetadata(finalSchema),
+              repeatableKey,
+              row,
+            }),
+        }),
         interactionMode === 'edit' && typeof onResolveHiddenValue === 'function'
           ? (finding) => recordCoordinator.resolveHiddenValue(finding, onResolveHiddenValue)
-          : undefined
+          : undefined,
+        buildingPlanPresentation.field
       ),
     [
       fieldToSectionPath,
@@ -1462,6 +1477,8 @@ function FormRendererContent({
       interactionMode,
       onResolveHiddenValue,
       recordCoordinator,
+      finalSchema,
+      buildingPlanPresentation,
     ]
   );
   const keepRootValidationNavigation = useValidationNavigation(
@@ -4420,14 +4437,18 @@ function RepeatableEditorScreen({
     [buildEntryValidationSummary, rowEvents.findings]
   );
   const showEntryValidationList = submitCount > 0 && entryValidationSummary?.hasErrors;
+  const entryPresentation = useBuildingPlanPresentation();
   const entryNavigationIssues = useMemo(
     () =>
       buildNavigationIssues(
         entryValidationSummary,
         editorSectionMetadata,
-        editorFieldToSectionPath
+        editorFieldToSectionPath,
+        undefined,
+        undefined,
+        entryPresentation.field
       ),
-    [editorFieldToSectionPath, editorSectionMetadata, entryValidationSummary]
+    [editorFieldToSectionPath, editorSectionMetadata, entryValidationSummary, entryPresentation]
   );
   const keepEntryValidationNavigation = useValidationNavigation(
     submitCount,
