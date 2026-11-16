@@ -2459,16 +2459,7 @@ function FormRendererContent({
                   planField.source.mode === 'override' && (
                     <Pressable
                       accessibilityRole="button"
-                      onPress={() => {
-                        const context = controller.buildingPlan;
-                        const row = resolveBuildingPlanRow(
-                          context.editor.getRecord(),
-                          context.path
-                        );
-                        context.editor.updateRow(context.scopeId, row, {
-                          resetProperties: [planField.dataName],
-                        });
-                      }}
+                      onPress={() => controller.resetBuildingPlanProperty(planField.dataName)}
                       style={{ minHeight: 44, justifyContent: 'center' }}
                     >
                       <Text style={{ color: t.color.primary }}>Reset to inheritance</Text>
@@ -4102,9 +4093,32 @@ function RepeatableEditorScreen({
     },
     [setRawValue]
   );
+  // "Reset to inheritance" on a plan row: the reset may ask which value applies (a shared wall
+  // whose rooms disagree) and may be refused, like any plan edit (2026-11-16 web retest).
+  const resetPlanProperty = useCallback(
+    async (dataName) => {
+      const context = screen.buildingPlan;
+      if (!context || readOnly) return null;
+      try {
+        const row = resolveBuildingPlanRow(context.editor.getRecord(), context.path);
+        const result = await settleBuildingPlanQuestions(
+          context.editor,
+          context.editor.updateRow(context.scopeId, row, { resetProperties: [dataName] }),
+          requestMessageBox
+        );
+        if (result.status !== 'applied') setPlanIssues(result.issues || []);
+        return result;
+      } catch (error) {
+        setPlanIssues([{ message: error.message }]);
+        return { status: 'invalid', issues: [{ message: error.message }] };
+      }
+    },
+    [screen.buildingPlan, readOnly, requestMessageBox]
+  );
   const controller = useMemo(
     () => ({
       buildingPlan: screen.buildingPlan,
+      resetBuildingPlanProperty: resetPlanProperty,
       diagnosticInstancePath: screen.diagnosticInstancePath,
       canEdit: () => !readOnly,
       eventDispatch: (...args) => rowDispatchRef.current?.dispatch(...args),
@@ -4128,6 +4142,7 @@ function RepeatableEditorScreen({
     [
       screen.diagnosticInstancePath,
       readOnly,
+      resetPlanProperty,
       addRepeatableInstance,
       buildParentValues,
       getRepeatableInstance,
