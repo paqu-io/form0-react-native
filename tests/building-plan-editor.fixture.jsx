@@ -40,7 +40,7 @@ function fixture(withRoom = false, withCut = false, withSecondRoom = false) {
       floor_interior_wall_thickness: 0.2,
       floor_exterior_wall_thickness: 0.2,
     },
-    defaults: { wall_height_m: 3 },
+    defaults: { wall_height: 3 },
   });
   if (withRoom)
     domain.apply({
@@ -143,7 +143,7 @@ export function runBuildingPlanEditorTests(FormRenderer) {
       await screen.findByText('Walls 5');
       fireEvent.click(screen.getAllByRole('button', { name: 'View', exact: true })[0]);
       const name =
-        meta.repeatablesByNodeKey.walls.fieldsByOriginalDataName.wall_thickness_m.dataName;
+        meta.repeatablesByNodeKey.walls.fieldsByOriginalDataName.wall_thickness.dataName;
       const input = await waitFor(() => {
         const fields = document.querySelectorAll(`input[name="${name}"]`);
         expect(fields.length).toBe(1);
@@ -169,8 +169,8 @@ export function runBuildingPlanEditorTests(FormRenderer) {
         expect(
           floor.walls.some(
             (wall) =>
-              wall.properties.wall_thickness_m === 0.4 &&
-              wall.overrides.wall_thickness_m === 0.4 &&
+              wall.properties.wall_thickness === 0.4 &&
+              wall.overrides.wall_thickness === 0.4 &&
               wall.segments.length === 1
           )
         ).toBe(true);
