@@ -80,6 +80,7 @@ import {
   createRecordEvaluator,
   generateUuidV7,
   isBuildingPlanInternalCollection,
+  buildingPlanIssueFocus,
 } from 'form0-core';
 import { BuildingPlanCanvas } from './building-plan/canvas.jsx';
 import { pickOwnedValues } from './utils/value-updates.js';
@@ -1709,6 +1710,7 @@ function FormRendererContent({
       draft,
       validationFocus,
       buildingPlanFocusPath,
+      buildingPlanFocusIssue,
     }) => {
       const frozenParentPath = Array.isArray(parentPath) ? cloneDeep(parentPath) : [];
       // The row's position names its screen ("Rooms 2") and its change events. Callers that do
@@ -1776,6 +1778,7 @@ function FormRendererContent({
             }),
           evaluationValues: controller.buildingPlan?.evaluationValues || frozenParentValues,
           focusPath: buildingPlanFocusPath,
+          focusIssue: buildingPlanFocusIssue,
         };
       }
 
@@ -1818,21 +1821,30 @@ function FormRendererContent({
 
   validationNavigateRef.current = (issue) => {
     let row = recordCoordinator.capture();
+    // An issue below a BuildingPlan floor opens the floor, whose canvas opens the issue's row.
+    const planFocus = buildingPlanIssueFocus({
+      metadata: getBuildingPlanMetadata(finalSchema),
+      record: row,
+      instancePath: issue.instancePath,
+    });
+    const openPath = planFocus
+      ? issue.instancePath.slice(0, planFocus.floorDepth + 1)
+      : issue.instancePath;
     const parentPath = [];
-    for (const [index, part] of issue.instancePath.entries()) {
+    for (const [index, part] of openPath.entries()) {
       const rows = row.repeatable?.[part.repeatableKey] || [];
       row =
         part.identity === 'id'
           ? rows.find((item) => (item.id ?? item.record_id) === part.instanceId)
           : rows[part.index];
       if (!row) return;
-      if (index < issue.instancePath.length - 1)
+      if (index < openPath.length - 1)
         parentPath.push({
           key: part.repeatableKey,
           id: row.id ?? row.record_id,
         });
     }
-    const part = issue.instancePath.at(-1);
+    const part = openPath.at(-1);
     const repInfo = repeatableMetadata.byPreferredKey?.get(part.repeatableKey);
     if (!repInfo) return;
     openRepeatableEditor({
@@ -1845,7 +1857,9 @@ function FormRendererContent({
       instanceIndex: part.index,
       mode: 'edit',
       draft: row,
-      validationFocus: issue,
+      ...(planFocus
+        ? { buildingPlanFocusPath: planFocus.focusPath, buildingPlanFocusIssue: issue }
+        : { validationFocus: issue }),
     });
   };
 
@@ -4574,6 +4588,10 @@ function RepeatableEditorScreen({
                 if (!local.length) return;
                 const target = local.at(-1);
                 const info = controller.repeatableMetadata.byPreferredKey?.get(target.key);
+                // Opened for a validation issue: the nested row focuses the issue's field.
+                const { focusPath, focusIssue } = screen.buildingPlan;
+                const forIssue =
+                  focusIssue && JSON.stringify(indexPath) === JSON.stringify(focusPath);
                 if (info)
                   screen.openBuildingPlanRow?.({
                     field: info.field,
@@ -4584,6 +4602,7 @@ function RepeatableEditorScreen({
                     instanceId: target.id,
                     mode: 'edit',
                     draft: row,
+                    ...(forIssue ? { validationFocus: focusIssue } : {}),
                   });
               }}
             />

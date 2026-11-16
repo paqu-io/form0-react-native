@@ -8,7 +8,7 @@ import {
   writeBuildingPlanRecord,
 } from 'form0-core';
 
-function fixture(withRoom = false, withCut = false, withSecondRoom = false) {
+function fixture(withRoom = false, withCut = false, withSecondRoom = false, overrides = null) {
   const schema = {
     form: {
       name: 'Building',
@@ -24,7 +24,7 @@ function fixture(withRoom = false, withCut = false, withSecondRoom = false) {
           visible_conditions: null,
           read_only: false,
           read_only_conditions: null,
-          node_overrides: null,
+          node_overrides: overrides,
         },
       ],
     },
@@ -317,6 +317,55 @@ export function runBuildingPlanEditorTests(FormRenderer) {
       expect(await screen.findByRole('button', { name: 'Save', exact: true })).toBeTruthy();
       expect(screen.queryByRole('button', { name: 'Edit', exact: true })).toBeNull();
     });
+  // Retest 2026-11-13: after a blocked Submit, the jump to an issue inside a wall threw ("The
+  // selected row does not belong to this BuildingPlanSection"). It now opens the floor, whose
+  // canvas opens the wall.
+  it('Native opens a wall issue after a blocked Submit through its floor', async () => {
+    const note = {
+      type: 'TextField',
+      key: 'wall_note',
+      data_name: 'wall_note',
+      label: 'Wall note',
+      display: 'default',
+      description: null,
+      description_mode: null,
+      required: true,
+      required_conditions: null,
+      visible: true,
+      visible_conditions: null,
+      read_only: false,
+      read_only_conditions: null,
+      default_value: null,
+      pattern: null,
+      pattern_description: null,
+      supporting_image: false,
+      supporting_image_path: null,
+      supporting_image_display: null,
+    };
+    const { schema, record } = fixture(true, false, false, { walls: { extra_elements: [note] } });
+    const onSubmit = vi.fn(async () => ({}));
+    const errors = [];
+    const spy = vi
+      .spyOn(console, 'error')
+      .mockImplementation((...args) => errors.push(args.map(String).join(' ')));
+    try {
+      render(
+        <FormRenderer
+          schema={schema}
+          mode="edit"
+          onSubmit={onSubmit}
+          initialSnapshot={{ raw_values: {}, repeatable: record.repeatable }}
+          engineOptions={{ events: { recordKind: 'existing' }, diagnostics: { console: false } }}
+        />
+      );
+      fireEvent.click(await screen.findByRole('button', { name: 'Submit', exact: true }));
+      expect(await screen.findByRole('button', { name: 'Walls 1', exact: true })).toBeTruthy();
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(errors.filter((error) => /does not belong|Submit failed/.test(error))).toEqual([]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
   // Mobile round 2026-11-13, issue 1: every room screen was titled "Rooms 1".
   it('Native titles a room screen with its position on the floor', async () => {
     const { schema, record } = fixture(true, false, true);
