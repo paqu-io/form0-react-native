@@ -1,4 +1,8 @@
-import { BuildingPlanPresentationProvider, BuildingPlanFieldLabel } from './building-plan/presentation.jsx';
+import {
+  BuildingPlanPresentationProvider,
+  BuildingPlanFieldLabel,
+  useBuildingPlanPresentation,
+} from './building-plan/presentation.jsx';
 import { settleBuildingPlanQuestions } from 'form0-core';
 import { createSubmissionReporter } from './utils/submission-diagnostics.js';
 import { createInstancePathLabeler } from './utils/submission-presentation.js';
@@ -847,6 +851,8 @@ function FormRendererContent({
   // BuildingPlan geometry engine: the derived core when true (under test until the switch).
   buildingPlanDerivedCommands = false,
 }) {
+  // Automatic names of new plan rows (Room 1, Door 1) follow the renderer's language.
+  const buildingPlanLocale = useBuildingPlanPresentation().locale;
   const mainScroll = useKeyboardAwareScroll({
     scrollOffset: keyboardScrollOffset,
   });
@@ -1730,6 +1736,7 @@ function FormRendererContent({
           createBuildingPlanEditor({
             editingPolicy: { copyCustomAnswersAutomatically: true },
             derivedCommands: buildingPlanDerivedCommands,
+            locale: buildingPlanLocale,
             meta,
             record: {
               values: {},
@@ -1805,6 +1812,7 @@ function FormRendererContent({
       diagnosticGeneration,
       finalSchema,
       buildingPlanDerivedCommands,
+      buildingPlanLocale,
     ]
   );
 
@@ -2803,6 +2811,7 @@ function FormRendererContent({
           createBuildingPlanEditor({
             editingPolicy: { copyCustomAnswersAutomatically: true },
             derivedCommands: buildingPlanDerivedCommands,
+            locale: buildingPlanLocale,
             meta,
             record: {
               values: {},
@@ -2841,7 +2850,7 @@ function FormRendererContent({
           (buildingPlanRemoval?.warning ? '\n\n' + buildingPlanRemoval.warning : ''),
       });
     },
-    [getRepeatableEntryTitle, buildingPlanDerivedCommands]
+    [getRepeatableEntryTitle, buildingPlanDerivedCommands, buildingPlanLocale]
   );
 
   const dismissRepeatableRemoval = useCallback(() => {

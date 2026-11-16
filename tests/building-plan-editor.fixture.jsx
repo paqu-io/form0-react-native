@@ -245,6 +245,8 @@ export function runBuildingPlanEditorTests(FormRenderer) {
       fireEvent.click(within(rooms).getByRole('button', { name: 'View', exact: true }));
       fireEvent.click(await screen.findByRole('button', { name: /^\+ / }));
       expect(await screen.findByRole('button', { name: 'Cancel', exact: true })).toBeTruthy();
+      // The new room's walls arrive from the plan just after it opens; once they have, Cancel asks.
+      expect(await screen.findByText('4 items')).toBeTruthy();
       fireEvent.click(screen.getByRole('button', { name: 'Cancel', exact: true }));
       fireEvent.click(await screen.findByRole('button', { name: 'Discard', exact: true }));
       expect((await screen.findAllByText('0 items')).length).toBeGreaterThan(0);
