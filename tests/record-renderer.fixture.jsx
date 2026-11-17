@@ -675,7 +675,9 @@ export function runNativeRecordRendererTests(FormRenderer, field, repeatable, se
 }
 
 export function runNativeRuntimeRetentionTests(FormRenderer, field, repeatable, security) {
-  it(`Native keeps navigation unavailable after a valid sectionless submit (${security?.mode || 'trusted'})`, async () => {
+  // Navigation is always available from the title since the review of 2026-11-17 (it used to
+  // need sections or a failed submit).
+  it(`Native keeps navigation available on a valid sectionless form after submit (${security?.mode || 'trusted'})`, async () => {
     const saved = vi.fn();
     render(
       <FormRenderer
@@ -685,10 +687,10 @@ export function runNativeRuntimeRetentionTests(FormRenderer, field, repeatable, 
         onSubmit={saved}
       />
     );
-    expect(screen.queryByRole('button', { name: 'Valid form', exact: true })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Valid form', exact: true })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Submit', exact: true }));
     await waitFor(() => expect(saved).toHaveBeenCalledOnce());
-    expect(screen.queryByRole('button', { name: 'Valid form', exact: true })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Valid form', exact: true })).toBeTruthy();
   });
   it(`Native keeps row validation navigation after correcting the last error (${security?.mode || 'trusted'})`, async () => {
     render(
@@ -705,7 +707,7 @@ export function runNativeRuntimeRetentionTests(FormRenderer, field, repeatable, 
     fireEvent.click(await screen.findByText('items'));
     fireEvent.click(screen.getByRole('button', { name: 'View', exact: true }));
     fireEvent.click(screen.getByText('+ Add'));
-    expect(screen.queryByRole('button', { name: 'items 1', exact: true })).toBeNull();
+    expect(screen.getByRole('button', { name: 'items 1', exact: true })).toBeTruthy();
     fireEvent.click(await screen.findByText('Save'));
     await screen.findAllByText('This field is required');
     fireEvent.change(screen.getByDisplayValue(''), { target: { value: 'Apples' } });
@@ -718,7 +720,7 @@ export function runNativeRuntimeRetentionTests(FormRenderer, field, repeatable, 
     fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
     await screen.findByText('items 1');
     fireEvent.click(screen.getByText('+ Add'));
-    expect(screen.queryByRole('button', { name: 'items 2', exact: true })).toBeNull();
+    expect(screen.getByRole('button', { name: 'items 2', exact: true })).toBeTruthy();
   });
   for (const recovery of [false, true])
     it(`Native saves an empty added row independently of recovery=${recovery} (${security?.mode || 'trusted'})`, async () => {

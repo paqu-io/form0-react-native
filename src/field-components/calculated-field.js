@@ -39,6 +39,16 @@ export function CalculatedFieldComponent({ field, value }) {
     >
       <Text
         style={{
+          color: theme.color.description,
+          fontSize: theme.fontSize.md,
+          fontStyle: 'italic',
+          fontWeight: theme.fontWeight.semibold,
+        }}
+      >
+        ƒ
+      </Text>
+      <Text
+        style={{
           flex: 1,
           color: theme.color.foreground,
           fontSize: theme.fontSize.md,

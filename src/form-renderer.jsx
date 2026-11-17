@@ -12,7 +12,6 @@ import {
   consumeAppliedRecordTree,
 } from './record-context.jsx';
 import { useSubmissionReview } from './use-submission-review.js';
-import { useValidationNavigation } from './use-validation-navigation.js';
 import { getValidationPage, VALIDATION_PAGE_SIZE } from './utils/validation-pagination.js';
 import { SubmissionReview, submissionMessages } from './submission-review.jsx';
 import { useContext } from 'react';
@@ -1356,12 +1355,9 @@ function FormRendererContent({
       buildingPlanPresentation,
     ]
   );
-  const keepRootValidationNavigation = useValidationNavigation(
-    submitCount,
-    rootValidationSummary?.hasErrors
-  );
-  const rootNavigationPanelAvailable =
-    forceShowNavigationPanel || hasSectionNodes(sectionTree) || keepRootValidationNavigation;
+  // Always available from the title (review of 2026-11-17), as the panel is on web. Before, it
+  // needed sections, forceShowNavigationPanel or a failed submit.
+  const rootNavigationPanelAvailable = true;
 
   const handleRootFieldValueChange = useCallback(
     (fieldDef, nextValue, applyValue = setValue) => {
@@ -4422,12 +4418,8 @@ function RepeatableEditorScreen({
       ),
     [editorFieldToSectionPath, editorSectionMetadata, entryValidationSummary, entryPresentation]
   );
-  const keepEntryValidationNavigation = useValidationNavigation(
-    submitCount,
-    entryValidationSummary?.hasErrors
-  );
-  const canOpenNavigationSheet =
-    forceShowNavigationPanel || hasSectionNodes(editorSectionTree) || keepEntryValidationNavigation;
+  // Always available, as on the root (see rootNavigationPanelAvailable).
+  const canOpenNavigationSheet = true;
 
   const handleSave = async () => {
     if (readOnly) return;
