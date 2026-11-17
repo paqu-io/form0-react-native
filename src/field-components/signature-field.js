@@ -8,13 +8,13 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import Svg, { Path, Rect, SvgXml } from 'react-native-svg';
+import { PenLine } from 'lucide-react-native';
 import { generateUuidV7 } from 'form0-core';
 import { FormHeader } from '../form-header.jsx';
 import { useTheme } from '../theme-context.jsx';
 import { Text } from '../typography.jsx';
 
 const DEFAULT_CANVAS_WIDTH = 320;
-const DEFAULT_CANVAS_HEIGHT = 160;
 const DEFAULT_MODAL_CANVAS_HEIGHT = 240;
 const SIGNATURE_STROKE_WIDTH = 2.5;
 const SIGNATURE_EXPORT_STROKE = '#222';
@@ -23,6 +23,11 @@ const SIGNATURE_EXPORT_PADDING = 18;
 const SIGNATURE_MIN_EXPORT_WIDTH = 120;
 const SIGNATURE_MIN_EXPORT_HEIGHT = 72;
 const PNG_DATA_PREFIX = /^data:image\/png;base64,/i;
+// The saved signature is shown on white "paper" in every theme, because the image is dark ink.
+const SIGNATURE_PAPER = '#fff';
+const SIGNATURE_PAPER_LINE = '#b4bcc8';
+const SIGNATURE_PAPER_MUTED = '#596373';
+const SIGNATURE_PAPER_HEIGHT = 112;
 
 function createClientSignatureId() {
   return `signature-${generateUuidV7()}`;
@@ -215,6 +220,51 @@ function buildExistingPreview(value) {
   };
 }
 
+/** Touch-sized button of the field and its pad: secondary, `danger` or `ghost`. */
+function SignatureButton({ theme, label, onPress, variant, disabled = false, fill = false }) {
+  const plain = variant === 'danger' || variant === 'ghost';
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      style={({ pressed }) => ({
+        ...(fill ? { flex: 1 } : null),
+        minHeight: 44,
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingHorizontal: 12,
+        borderWidth: 1,
+        borderRadius: theme.borderRadius.md,
+        borderColor: plain ? 'transparent' : theme.color.borderStrong || theme.color.inputBorder,
+        backgroundColor: pressed
+          ? variant === 'danger'
+            ? theme.color.errorSoft || theme.color.cancelHoverBg
+            : theme.color.fillPress || theme.color.cancelHoverBg
+          : plain
+            ? 'transparent'
+            : theme.color.inputBg,
+        opacity: disabled ? 0.45 : 1,
+      })}
+    >
+      <Text
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.85}
+        style={{
+          color: variant === 'danger' ? theme.color.error : theme.color.foreground,
+          fontSize: theme.fontSize.md,
+          fontWeight: theme.fontWeight.semibold,
+        }}
+      >
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
 export function SignatureFieldComponent({ field, value, onChange, readOnly, inputProps = {} }) {
   const { theme } = useTheme();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
@@ -241,10 +291,6 @@ export function SignatureFieldComponent({ field, value, onChange, readOnly, inpu
   const signingCanvasHeight = useMemo(
     () => Math.min(Math.max(Math.round(windowHeight * 0.38), 220), 320),
     [windowHeight]
-  );
-  const previewHeight = Math.max(
-    DEFAULT_CANVAS_HEIGHT,
-    Math.min(Math.round(signingCanvasHeight * 0.62), 180)
   );
 
   useEffect(() => {
@@ -351,7 +397,9 @@ export function SignatureFieldComponent({ field, value, onChange, readOnly, inpu
     }
 
     const signedAtClient =
-      normalizedValue?.signed_at_client ?? normalizedValue?.attached_at_client ?? new Date().toISOString();
+      normalizedValue?.signed_at_client ??
+      normalizedValue?.attached_at_client ??
+      new Date().toISOString();
     const signatureId = normalizedValue?.signature_id ?? createClientSignatureId();
 
     onChange({
@@ -370,20 +418,12 @@ export function SignatureFieldComponent({ field, value, onChange, readOnly, inpu
     return true;
   }, [exportSignaturePng, field?.data_name, field?.key, isReadOnly, normalizedValue, onChange]);
 
-  const beginStroke = useCallback(
-    (x, y) => {
-      const nextPoints = [{ x, y }];
-      currentPointsRef.current = nextPoints;
-      draftBoundsRef.current = extendBounds(
-        draftBoundsRef.current,
-        x,
-        y,
-        SIGNATURE_STROKE_WIDTH
-      );
-      setDraftStrokes((prev) => [...prev, { d: `M ${x.toFixed(2)} ${y.toFixed(2)}` }]);
-    },
-    []
-  );
+  const beginStroke = useCallback((x, y) => {
+    const nextPoints = [{ x, y }];
+    currentPointsRef.current = nextPoints;
+    draftBoundsRef.current = extendBounds(draftBoundsRef.current, x, y, SIGNATURE_STROKE_WIDTH);
+    setDraftStrokes((prev) => [...prev, { d: `M ${x.toFixed(2)} ${y.toFixed(2)}` }]);
+  }, []);
 
   const appendPoint = useCallback((x, y) => {
     currentPointsRef.current = [...currentPointsRef.current, { x, y }];
@@ -491,118 +531,156 @@ export function SignatureFieldComponent({ field, value, onChange, readOnly, inpu
   }, []);
 
   const showExistingPreview = Boolean(preview.svgXml || preview.imageUri);
-  const showEmptyState = !showExistingPreview;
   const agreementText =
     typeof field?.agreement_text === 'string' && field.agreement_text.trim().length > 0
       ? field.agreement_text.trim()
       : null;
-  const canvasBackground = isReadOnly ? theme.color.inputDisabledBg : theme.color.inputBg;
-  const canvasForeground = isReadOnly ? theme.color.inputDisabledFg : theme.color.foreground;
+  // The pad follows the theme; the saved image is always dark ink on white (see export below).
+  const padInk = theme.color.foreground;
   const draftHasStrokes = draftStrokes.length > 0;
-  const primaryButtonLabel = normalizedValue ? 'Replace signature' : 'Add signature';
+  const muted = theme.color.description;
+  const borderStrong = theme.color.borderStrong || theme.color.inputBorder;
   const rotateHint =
     windowWidth < windowHeight ? 'Rotate your device for a wider signing surface.' : null;
+  const stackActions = windowWidth < 480;
 
   return (
     <View style={{ gap: 8 }}>
       {agreementText ? (
-        <Text style={{ color: theme.color.description, fontSize: theme.fontSize.sm }}>
-          {agreementText}
-        </Text>
+        <Text style={{ color: muted, fontSize: theme.fontSize.sm }}>{agreementText}</Text>
       ) : null}
-      <View
-        style={{
-          borderWidth: 1,
-          borderColor: theme.color.inputBorder,
-          borderRadius: theme.borderRadius.md,
-          overflow: 'hidden',
-          backgroundColor: canvasBackground,
-        }}
-      >
+      {normalizedValue ? (
         <View
           style={{
-            minHeight: previewHeight,
-            justifyContent: 'center',
-            paddingVertical: 8,
+            borderWidth: 1,
+            borderColor: theme.color.border,
+            borderRadius: theme.borderRadius.lg,
+            overflow: 'hidden',
+            backgroundColor: theme.color.background,
           }}
-          accessibilityLabel={field?.label || 'Signature preview'}
-          accessibilityRole="image"
         >
-          {showExistingPreview && preview.svgXml ? (
-            <SvgXml xml={preview.svgXml} width="100%" height={previewHeight} />
-          ) : null}
-          {showExistingPreview && preview.imageUri ? (
-            <RNImage
-              source={{ uri: preview.imageUri }}
-              resizeMode="contain"
-              style={{
-                width: '100%',
-                height: previewHeight,
-              }}
-            />
-          ) : null}
-          {showEmptyState ? (
+          {/* Paper: white in every theme, because it shows the saved image. */}
+          <View
+            style={{
+              backgroundColor: SIGNATURE_PAPER,
+              paddingHorizontal: 14,
+              paddingTop: 10,
+            }}
+            accessibilityLabel={field?.label ? `${field.label} signature` : 'Signature'}
+            accessibilityRole="image"
+          >
+            {showExistingPreview && preview.svgXml ? (
+              <SvgXml xml={preview.svgXml} width="100%" height={SIGNATURE_PAPER_HEIGHT} />
+            ) : null}
+            {showExistingPreview && preview.imageUri ? (
+              <RNImage
+                source={{ uri: preview.imageUri }}
+                resizeMode="contain"
+                style={{ width: '100%', height: SIGNATURE_PAPER_HEIGHT }}
+              />
+            ) : null}
+            {!showExistingPreview ? (
+              <View
+                style={{
+                  height: SIGNATURE_PAPER_HEIGHT,
+                  justifyContent: 'center',
+                }}
+              >
+                <Text
+                  style={{
+                    color: SIGNATURE_PAPER_MUTED,
+                    fontSize: theme.fontSize.sm,
+                  }}
+                >
+                  Preview not available.
+                </Text>
+              </View>
+            ) : null}
             <View
               style={{
-                alignItems: 'center',
-                justifyContent: 'center',
-                minHeight: previewHeight,
-                paddingHorizontal: 12,
+                height: 1,
+                backgroundColor: SIGNATURE_PAPER_LINE,
+                marginTop: 4,
+                marginBottom: 10,
               }}
-            >
-              <Text style={{ color: theme.color.description, fontSize: theme.fontSize.sm }}>
-                {isReadOnly
-                  ? 'No signature captured.'
-                  : 'Open the signature pad to capture a signature.'}
-              </Text>
-            </View>
-          ) : null}
-        </View>
-      </View>
-      {!isReadOnly ? (
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
-          <Pressable
-            onPress={handleOpenPad}
-            style={({ pressed }) => [
-              {
-                borderWidth: 1,
-                borderColor: theme.color.primary,
-                borderRadius: theme.borderRadius.full,
-                paddingHorizontal: 12,
-                paddingVertical: 8,
-                backgroundColor: pressed ? theme.color.buttonHoverBg : theme.color.buttonBg,
-              },
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel={primaryButtonLabel}
+            />
+          </View>
+          <View
+            style={{
+              borderTopWidth: 1,
+              borderTopColor: theme.color.border,
+              paddingHorizontal: 14,
+              paddingVertical: 10,
+              gap: 10,
+            }}
           >
-            <Text style={{ color: theme.color.buttonFg, fontSize: theme.fontSize.sm }}>
-              {primaryButtonLabel}
-            </Text>
-          </Pressable>
-          {normalizedValue ? (
-            <Pressable
-              onPress={handleClear}
-              style={({ pressed }) => [
-                {
-                  borderWidth: 1,
-                  borderColor: theme.color.inputBorder,
-                  borderRadius: theme.borderRadius.full,
-                  paddingHorizontal: 12,
-                  paddingVertical: 8,
-                  backgroundColor: pressed ? theme.color.cancelHoverBg : theme.color.cancelBg,
-                },
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel="Clear signature"
-            >
-              <Text style={{ color: theme.color.cancelFg, fontSize: theme.fontSize.sm }}>
-                Clear signature
-              </Text>
-            </Pressable>
-          ) : null}
+            <Text style={{ color: muted, fontSize: theme.fontSize.sm }}>Signed</Text>
+            {!isReadOnly ? (
+              // Side by side when there is room; stacked at full width on a phone in portrait.
+              <View style={{ flexDirection: stackActions ? 'column' : 'row', gap: 8 }}>
+                <SignatureButton
+                  theme={theme}
+                  label="Replace signature"
+                  onPress={handleOpenPad}
+                  fill={!stackActions}
+                />
+                <SignatureButton
+                  theme={theme}
+                  label="Clear signature"
+                  variant="danger"
+                  onPress={handleClear}
+                  fill={!stackActions}
+                />
+              </View>
+            ) : null}
+          </View>
         </View>
-      ) : null}
+      ) : isReadOnly ? (
+        <View
+          style={{
+            minHeight: theme.control?.height ?? 48,
+            justifyContent: 'center',
+            paddingHorizontal: theme.control?.paddingX ?? 14,
+            borderWidth: 1,
+            borderColor: theme.color.border,
+            borderRadius: theme.borderRadius.md,
+            backgroundColor: theme.color.fill || theme.color.inputDisabledBg,
+          }}
+        >
+          <Text style={{ color: muted, fontSize: theme.fontSize.md }}>No signature captured.</Text>
+        </View>
+      ) : (
+        <Pressable
+          onPress={handleOpenPad}
+          accessibilityRole="button"
+          accessibilityLabel="Add signature"
+          accessibilityHint="Opens the signature pad"
+          // One add area, like the photo and video add actions.
+          style={({ pressed }) => ({
+            alignItems: 'center',
+            gap: 4,
+            paddingVertical: 18,
+            paddingHorizontal: 16,
+            borderWidth: 1.5,
+            borderStyle: 'dashed',
+            borderColor: borderStrong,
+            borderRadius: theme.borderRadius.md,
+            backgroundColor: pressed ? theme.color.fillPress || theme.color.inputBg : 'transparent',
+          })}
+        >
+          <PenLine size={20} color={theme.color.foreground} strokeWidth={2} />
+          <Text
+            style={{
+              color: theme.color.foreground,
+              fontSize: theme.fontSize.md,
+              fontWeight: theme.fontWeight.semibold,
+            }}
+          >
+            Add signature
+          </Text>
+          <Text style={{ color: muted, fontSize: theme.fontSize.sm }}>Opens the signature pad</Text>
+        </Pressable>
+      )}
       <Modal
         visible={isPadVisible}
         animationType="slide"
@@ -637,24 +715,22 @@ export function SignatureFieldComponent({ field, value, onChange, readOnly, inpu
             }}
           >
             {agreementText ? (
-              <Text style={{ color: theme.color.description, fontSize: theme.fontSize.sm }}>
-                {agreementText}
-              </Text>
+              <Text style={{ color: muted, fontSize: theme.fontSize.sm }}>{agreementText}</Text>
             ) : null}
-            <Text style={{ color: theme.color.description, fontSize: theme.fontSize.sm }}>
-              Draw your signature in the capture area below. Saving replaces the current signature.
+            <Text style={{ color: muted, fontSize: theme.fontSize.sm }}>
+              {normalizedValue
+                ? 'Draw your signature below. Saving replaces the current signature.'
+                : 'Draw your signature below.'}
             </Text>
             {rotateHint ? (
-              <Text style={{ color: theme.color.description, fontSize: theme.fontSize.xs }}>
-                {rotateHint}
-              </Text>
+              <Text style={{ color: muted, fontSize: theme.fontSize.xs }}>{rotateHint}</Text>
             ) : null}
           </View>
-          <View style={{ flex: 1, padding: 16, gap: 12 }}>
+          <View style={{ flex: 1, padding: 16, gap: 8 }}>
             <View
               style={{
                 borderWidth: 1,
-                borderColor: theme.color.inputBorder,
+                borderColor: borderStrong,
                 borderRadius: theme.borderRadius.md,
                 backgroundColor: theme.color.inputBg,
                 overflow: 'hidden',
@@ -675,20 +751,55 @@ export function SignatureFieldComponent({ field, value, onChange, readOnly, inpu
                 accessibilityLabel={field?.label || 'Signature capture'}
                 accessibilityRole="image"
               >
-                {!draftHasStrokes ? (
-                  <View
+                {/* Sign line, cross and placeholder sit under the strokes and are not saved. */}
+                <View
+                  pointerEvents="none"
+                  style={{
+                    position: 'absolute',
+                    top: 0,
+                    right: 0,
+                    bottom: 0,
+                    left: 0,
+                  }}
+                >
+                  <Text
                     style={{
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      height: signingCanvasHeight,
-                      paddingHorizontal: 16,
+                      position: 'absolute',
+                      left: 14,
+                      bottom: 44,
+                      color: muted,
+                      fontSize: 18,
+                      lineHeight: 20,
                     }}
                   >
-                    <Text style={{ color: theme.color.description, fontSize: theme.fontSize.sm }}>
-                      Sign here with your finger or stylus.
+                    ×
+                  </Text>
+                  <View
+                    style={{
+                      position: 'absolute',
+                      left: 36,
+                      right: 20,
+                      bottom: 48,
+                      height: 1,
+                      backgroundColor: borderStrong,
+                    }}
+                  />
+                  {!draftHasStrokes ? (
+                    <Text
+                      style={{
+                        position: 'absolute',
+                        left: 0,
+                        right: 0,
+                        bottom: 16,
+                        textAlign: 'center',
+                        color: muted,
+                        fontSize: theme.fontSize.sm,
+                      }}
+                    >
+                      Sign above the line
                     </Text>
-                  </View>
-                ) : null}
+                  ) : null}
+                </View>
                 {draftHasStrokes ? (
                   <Svg
                     collapsable={false}
@@ -701,7 +812,7 @@ export function SignatureFieldComponent({ field, value, onChange, readOnly, inpu
                         key={`draft-stroke-${index}`}
                         d={stroke.d}
                         fill="none"
-                        stroke={canvasForeground}
+                        stroke={padInk}
                         strokeWidth={2.5}
                         strokeLinecap="round"
                         strokeLinejoin="round"
@@ -711,22 +822,14 @@ export function SignatureFieldComponent({ field, value, onChange, readOnly, inpu
                 ) : null}
               </View>
             </View>
-            <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
-              <Pressable
+            <View style={{ flexDirection: 'row' }}>
+              <SignatureButton
+                theme={theme}
+                label="Clear pad"
+                variant="ghost"
                 onPress={handleClearPad}
-                style={({ pressed }) => ({
-                  borderWidth: 1,
-                  borderColor: theme.color.inputBorder,
-                  borderRadius: theme.borderRadius.full,
-                  paddingHorizontal: 12,
-                  paddingVertical: 8,
-                  backgroundColor: pressed ? theme.color.cancelHoverBg : theme.color.cancelBg,
-                })}
-              >
-                <Text style={{ color: theme.color.cancelFg, fontSize: theme.fontSize.sm }}>
-                  Clear pad
-                </Text>
-              </Pressable>
+                disabled={!draftHasStrokes}
+              />
             </View>
           </View>
           {exportSpec ? (
