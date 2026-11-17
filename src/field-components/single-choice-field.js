@@ -1,7 +1,9 @@
 import { useBuildingPlanPresentation } from '../building-plan/presentation.jsx';
 import React, { useState } from 'react';
 import { Modal, Pressable, ScrollView, View } from 'react-native';
+import { ChevronRight } from 'lucide-react-native';
 import { useTheme } from '../theme-context.jsx';
+import { inputStyle } from '../control-styles.js';
 import { Text, TextInput } from '../typography.jsx';
 
 const OTHER_OPTION_VALUE = '__other__';
@@ -103,19 +105,25 @@ export function SingleChoiceFieldComponent({ field, value, onChange, readOnly, i
         <Pressable
           onPress={openPicker}
           disabled={readOnly}
-          style={{
-            borderWidth: 1,
-            borderColor: theme.color.inputBorder,
-            borderRadius: theme.borderRadius.md,
-            paddingVertical: 10,
-            paddingHorizontal: 12,
-            backgroundColor: readOnly ? theme.color.inputDisabledBg : theme.color.inputBg,
-            opacity: readOnly ? 0.7 : 1,
-          }}
+          style={({ pressed }) => [
+            inputStyle(theme, { disabled: readOnly }),
+            { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+            pressed && !readOnly ? { backgroundColor: theme.color.fillPress } : null,
+          ]}
         >
-          <Text style={{ color: hasSelection ? theme.color.foreground : theme.color.placeholder }}>
+          <Text
+            numberOfLines={1}
+            style={{
+              flex: 1,
+              fontSize: theme.fontSize.md,
+              color: hasSelection ? theme.color.foreground : theme.color.placeholder,
+            }}
+          >
             {selectionText}
           </Text>
+          <View style={{ transform: [{ rotate: '90deg' }] }}>
+            <ChevronRight size={18} color={theme.color.icon} strokeWidth={2} />
+          </View>
         </Pressable>
 
         {showOtherInput && (
@@ -125,15 +133,10 @@ export function SingleChoiceFieldComponent({ field, value, onChange, readOnly, i
             editable={!readOnly}
             placeholder="Please specify..."
             placeholderTextColor={theme.color.placeholder}
-            style={{
-              marginTop: 8,
-              borderWidth: 1,
-              borderColor: theme.color.inputBorder,
-              borderRadius: theme.borderRadius.md,
-              padding: 8,
-              backgroundColor: readOnly ? theme.color.inputDisabledBg : theme.color.inputBg,
-              color: readOnly ? theme.color.inputDisabledFg : theme.color.foreground,
-            }}
+            style={[
+              inputStyle(theme, { disabled: readOnly }),
+              { marginTop: 8 },
+            ]}
             {...restInputProps}
           />
         )}
@@ -149,24 +152,37 @@ export function SingleChoiceFieldComponent({ field, value, onChange, readOnly, i
             style={{
               flex: 1,
               backgroundColor: 'rgba(0,0,0,0.35)',
-              justifyContent: 'center',
-              padding: 20,
+              justifyContent: 'flex-end',
             }}
             onPress={closePicker}
           >
             <Pressable
               style={{
-                borderRadius: theme.borderRadius.lg,
-                padding: 16,
+                borderTopLeftRadius: 20,
+                borderTopRightRadius: 20,
+                paddingHorizontal: 16,
+                paddingTop: 8,
+                paddingBottom: 24,
                 maxHeight: '80%',
                 backgroundColor: theme.color.background,
               }}
               onPress={(event) => event.stopPropagation()}
             >
+              <View
+                style={{
+                  alignSelf: 'center',
+                  width: 40,
+                  height: 5,
+                  borderRadius: 3,
+                  marginBottom: 12,
+                  backgroundColor: theme.color.borderStrong,
+                }}
+              />
               <Text
                 style={{
                   color: theme.color.foreground,
-                  fontWeight: '600',
+                  fontSize: theme.fontSize.md,
+                  fontWeight: '700',
                   marginBottom: 12,
                 }}
               >
@@ -179,15 +195,10 @@ export function SingleChoiceFieldComponent({ field, value, onChange, readOnly, i
                   autoFocus
                   placeholder="Search..."
                   placeholderTextColor={theme.color.placeholder}
-                  style={{
-                    borderWidth: 1,
-                    borderColor: theme.color.inputBorder,
-                    borderRadius: theme.borderRadius.md,
-                    padding: 8,
-                    marginBottom: 12,
-                    backgroundColor: readOnly ? theme.color.inputDisabledBg : theme.color.inputBg,
-                    color: readOnly ? theme.color.inputDisabledFg : theme.color.foreground,
-                  }}
+                  style={[
+                    inputStyle(theme, { disabled: readOnly }),
+                    { marginBottom: 12 },
+                  ]}
                 />
               )}
               <ScrollView>
@@ -200,16 +211,25 @@ export function SingleChoiceFieldComponent({ field, value, onChange, readOnly, i
                         handleSelect(choice.value);
                         closePicker();
                       }}
-                      style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 8 }}
+                      style={({ pressed }) => [
+                        {
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          minHeight: 48,
+                          paddingHorizontal: 8,
+                          borderRadius: theme.borderRadius.md,
+                        },
+                        pressed ? { backgroundColor: theme.color.fillPress } : null,
+                      ]}
                     >
                       <View
                         style={{
-                          width: 18,
-                          height: 18,
-                          borderWidth: 1,
-                          borderColor: theme.color.inputBorder,
-                          borderRadius: 9,
-                          marginRight: 8,
+                          width: 20,
+                          height: 20,
+                          borderWidth: 1.5,
+                          borderColor: theme.color.borderStrong,
+                          borderRadius: 10,
+                          marginRight: 12,
                           alignItems: 'center',
                           justifyContent: 'center',
                         }}
@@ -225,7 +245,7 @@ export function SingleChoiceFieldComponent({ field, value, onChange, readOnly, i
                           />
                         ) : null}
                       </View>
-                      <Text style={{ color: theme.color.foreground }}>
+                      <Text style={{ flex: 1, color: theme.color.foreground, fontSize: theme.fontSize.md }}>
                         {choice.label || choice.value}
                       </Text>
                     </Pressable>
@@ -244,16 +264,25 @@ export function SingleChoiceFieldComponent({ field, value, onChange, readOnly, i
                       handleSelect(OTHER_OPTION_VALUE);
                       closePicker();
                     }}
-                    style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 8 }}
+                    style={({ pressed }) => [
+                        {
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          minHeight: 48,
+                          paddingHorizontal: 8,
+                          borderRadius: theme.borderRadius.md,
+                        },
+                        pressed ? { backgroundColor: theme.color.fillPress } : null,
+                      ]}
                   >
                     <View
                       style={{
-                        width: 18,
-                        height: 18,
-                        borderWidth: 1,
-                        borderColor: theme.color.inputBorder,
-                        borderRadius: 9,
-                        marginRight: 8,
+                        width: 20,
+                        height: 20,
+                        borderWidth: 1.5,
+                        borderColor: theme.color.borderStrong,
+                        borderRadius: 10,
+                        marginRight: 12,
                         alignItems: 'center',
                         justifyContent: 'center',
                       }}
@@ -269,7 +298,7 @@ export function SingleChoiceFieldComponent({ field, value, onChange, readOnly, i
                         />
                       ) : null}
                     </View>
-                    <Text style={{ color: theme.color.foreground }}>{presentation.t('Other')}</Text>
+                    <Text style={{ flex: 1, color: theme.color.foreground, fontSize: theme.fontSize.md }}>{presentation.t('Other')}</Text>
                   </Pressable>
                 )}
               </ScrollView>
@@ -316,16 +345,27 @@ export function SingleChoiceFieldComponent({ field, value, onChange, readOnly, i
             key={choice.value}
             onPress={() => handleSelect(choice.value)}
             disabled={readOnly}
-            style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}
+            style={({ pressed }) => [
+              {
+                flexDirection: 'row',
+                alignItems: 'center',
+                minHeight: 44,
+                paddingHorizontal: 8,
+                marginHorizontal: -8,
+                borderRadius: theme.borderRadius.md,
+                opacity: readOnly ? 0.6 : 1,
+              },
+              pressed ? { backgroundColor: theme.color.fillPress } : null,
+            ]}
           >
             <View
               style={{
-                width: 18,
-                height: 18,
-                borderWidth: 1,
-                borderColor: theme.color.inputBorder,
-                borderRadius: 9,
-                marginRight: 8,
+                width: 20,
+                height: 20,
+                borderWidth: 1.5,
+                borderColor: theme.color.borderStrong,
+                borderRadius: 10,
+                marginRight: 12,
                 alignItems: 'center',
                 justifyContent: 'center',
               }}
@@ -341,7 +381,7 @@ export function SingleChoiceFieldComponent({ field, value, onChange, readOnly, i
                 />
               ) : null}
             </View>
-            <Text style={{ color: theme.color.foreground }}>{choice.label || choice.value}</Text>
+            <Text style={{ flex: 1, color: theme.color.foreground, fontSize: theme.fontSize.md }}>{choice.label || choice.value}</Text>
           </Pressable>
         );
       })}
@@ -355,12 +395,12 @@ export function SingleChoiceFieldComponent({ field, value, onChange, readOnly, i
           >
             <View
               style={{
-                width: 18,
-                height: 18,
-                borderWidth: 1,
-                borderColor: theme.color.inputBorder,
-                borderRadius: 9,
-                marginRight: 8,
+                width: 20,
+                height: 20,
+                borderWidth: 1.5,
+                borderColor: theme.color.borderStrong,
+                borderRadius: 10,
+                marginRight: 12,
                 alignItems: 'center',
                 justifyContent: 'center',
               }}
@@ -376,7 +416,7 @@ export function SingleChoiceFieldComponent({ field, value, onChange, readOnly, i
                 />
               ) : null}
             </View>
-            <Text style={{ color: theme.color.foreground }}>{presentation.t('Other')}</Text>
+            <Text style={{ flex: 1, color: theme.color.foreground, fontSize: theme.fontSize.md }}>{presentation.t('Other')}</Text>
           </Pressable>
           {showOtherInput && (
             <TextInput
@@ -385,14 +425,10 @@ export function SingleChoiceFieldComponent({ field, value, onChange, readOnly, i
               editable={!readOnly}
               placeholder="Please specify..."
               placeholderTextColor={theme.color.placeholder}
-              style={{
-                borderWidth: 1,
-                borderColor: theme.color.inputBorder,
-                borderRadius: theme.borderRadius.md,
-                padding: 8,
-                backgroundColor: readOnly ? theme.color.inputDisabledBg : theme.color.inputBg,
-                color: readOnly ? theme.color.inputDisabledFg : theme.color.foreground,
-              }}
+              style={[
+                inputStyle(theme, { disabled: readOnly }),
+                {  },
+              ]}
               {...restInputProps}
             />
           )}

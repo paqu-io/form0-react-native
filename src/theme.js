@@ -1,10 +1,9 @@
 /**
  * Form0 React Native Theme System
  *
- * Provides consistent theming across the mobile form experience,
- * matching the colors and styles from the web version (form0-react).
- *
- * Color values are taken directly from form0-react/src/theme.css.js
+ * A neutral default palette shared with the web version (form0-react/src/theme.css.js):
+ * ink for the primary action, one blue accent for focus and selection. Hosts add brand
+ * colour through `customTheme`, which is deep-merged over these values.
  */
 
 /**
@@ -14,66 +13,73 @@ export const lightTheme = {
   color: {
     // Core colors (from web theme.css.js)
     background: '#ffffff',
-    foreground: '#111111',
-    border: '#e5e7eb',
-    primary: '#111111',
-    error: '#e11d48',
+    foreground: '#14171c',
+    border: '#d5dae1',
+    primary: '#2356d8',
+    error: '#c4291c',
 
     // Section colors
-    section: '#f9fafb',
-    sectionBorder: '#e5e7eb',
-    sectionHeader: '#111111',
+    section: '#f6f7f9',
+    sectionBorder: '#d5dae1',
+    sectionHeader: '#14171c',
 
     // Primary button (Submit) - vivid pink/magenta
-    buttonBg: '#ff007a',
+    buttonBg: '#14171c',
     buttonFg: '#ffffff',
-    buttonBorder: '#ff007a',
-    buttonHoverBg: '#d6006b',
+    buttonBorder: '#14171c',
+    buttonHoverBg: '#343941',
     buttonHoverFg: '#ffffff',
 
     // Cancel button - soft neutral
-    cancelBg: '#f3f4f6',
-    cancelFg: '#374151',
-    cancelBorder: '#e5e7eb',
-    cancelHoverBg: '#e5e7eb',
+    cancelBg: '#ffffff',
+    cancelFg: '#14171c',
+    cancelBorder: '#b4bcc8',
+    cancelHoverBg: '#eceef2',
 
     // Edit button - soft blue
-    editBg: '#eff6ff',
-    editFg: '#2563eb',
-    editBorder: '#bfdbfe',
-    editHoverBg: '#dbeafe',
+    editBg: '#ffffff',
+    editFg: '#2356d8',
+    editBorder: '#2356d8',
+    editHoverBg: '#e4eaf9',
 
     // Special button variants (from web)
-    drilldownButtonBg: '#00c2ff', // vivid cyan
-    drilldownButtonFg: '#ffffff',
-    backButtonBg: '#ffe600', // vivid yellow
-    backButtonFg: '#111111',
+    drilldownButtonBg: '#ffffff', // vivid cyan
+    drilldownButtonFg: '#14171c',
+    backButtonBg: '#ffffff', // vivid yellow
+    backButtonFg: '#14171c',
 
     // Icon colors
-    icon: '#6b7280',
-    iconHover: '#111111',
+    icon: '#596373',
+    iconHover: '#14171c',
 
     // Mode banner/header colors (View mode - Amber)
-    bannerViewBg: '#fef3c7',
-    bannerViewFg: '#92400e',
-    bannerViewBorder: '#fcd34d',
+    bannerViewBg: '#fdf3d7',
+    bannerViewFg: '#7a4b00',
+    bannerViewBorder: '#f0d58a',
 
     // Mode banner/header colors (Edit mode - Light Blue)
-    bannerEditBg: '#dbeafe',
-    bannerEditFg: '#1e40af',
-    bannerEditBorder: '#60a5fa',
+    bannerEditBg: '#e8eefb',
+    bannerEditFg: '#1d44a8',
+    bannerEditBorder: '#b9c9f2',
 
     // Field states
     inputBg: '#ffffff',
-    inputBorder: '#d1d5db',
-    inputFocusBorder: '#2563eb',
-    inputDisabledBg: '#f3f4f6',
-    inputDisabledFg: '#9ca3af',
+    inputBorder: '#b4bcc8',
+    inputFocusBorder: '#2356d8',
+    inputDisabledBg: '#f6f7f9',
+    inputDisabledFg: '#596373',
 
     // Text colors
-    label: '#111111',
-    placeholder: '#9ca3af',
-    description: '#6b7280',
+    label: '#14171c',
+    placeholder: '#8b93a0',
+    description: '#596373',
+
+    // Quiet surfaces and tints
+    fill: '#f6f7f9',
+    fillPress: '#e3e6eb',
+    borderStrong: '#b4bcc8',
+    primarySoft: '#e4eaf9',
+    errorSoft: '#f9e9e7',
   },
 
   // Spacing (in pixels, converted from rem)
@@ -103,11 +109,17 @@ export const lightTheme = {
     },
   },
 
+  // Controls: one height for inputs, pickers and yes/no; sized for touch
+  control: {
+    height: 48,
+    paddingX: 14,
+  },
+
   // Border radius
   borderRadius: {
     sm: 4,
-    md: 6, // 0.375rem
-    lg: 8,
+    md: 8,
+    lg: 12,
     full: 999,
   },
 
@@ -146,67 +158,74 @@ export const lightTheme = {
 export const darkTheme = {
   color: {
     // Core colors (from web theme.css.js)
-    background: '#18181b',
-    foreground: '#f3f4f6',
-    border: '#27272a',
-    primary: '#38bdf8',
-    error: '#f87171',
+    background: '#171a1f',
+    foreground: '#e9ecf1',
+    border: '#2f353e',
+    primary: '#8aabff',
+    error: '#ff8f80',
 
     // Section colors
-    section: '#232326',
-    sectionBorder: '#27272a',
-    sectionHeader: '#38bdf8',
+    section: '#1d2127',
+    sectionBorder: '#2f353e',
+    sectionHeader: '#e9ecf1',
 
     // Primary button (Submit) - vivid green
-    buttonBg: '#00ffae',
-    buttonFg: '#18181b',
-    buttonBorder: '#00ffae',
-    buttonHoverBg: '#00c98a',
-    buttonHoverFg: '#18181b',
+    buttonBg: '#e9ecf1',
+    buttonFg: '#14171c',
+    buttonBorder: '#e9ecf1',
+    buttonHoverBg: '#cdd2da',
+    buttonHoverFg: '#14171c',
 
     // Cancel button - dark neutral
-    cancelBg: '#27272a',
-    cancelFg: '#f3f4f6',
-    cancelBorder: '#3f3f46',
-    cancelHoverBg: '#3f3f46',
+    cancelBg: '#171a1f',
+    cancelFg: '#e9ecf1',
+    cancelBorder: '#4b5462',
+    cancelHoverBg: '#272c34',
 
     // Edit button - blue accent
-    editBg: '#1e3a5f',
-    editFg: '#38bdf8',
-    editBorder: '#38bdf8',
-    editHoverBg: '#1e4976',
+    editBg: '#171a1f',
+    editFg: '#8aabff',
+    editBorder: '#8aabff',
+    editHoverBg: '#1f2a44',
 
     // Special button variants (from web)
-    drilldownButtonBg: '#ff5e00', // vivid orange
-    drilldownButtonFg: '#ffffff',
-    backButtonBg: '#ff00e6', // vivid magenta
-    backButtonFg: '#ffffff',
+    drilldownButtonBg: '#171a1f', // vivid orange
+    drilldownButtonFg: '#e9ecf1',
+    backButtonBg: '#171a1f', // vivid magenta
+    backButtonFg: '#e9ecf1',
 
     // Icon colors
-    icon: '#9ca3af',
-    iconHover: '#f3f4f6',
+    icon: '#9aa4b2',
+    iconHover: '#e9ecf1',
 
     // Mode banner/header colors (View mode - Amber with transparency)
-    bannerViewBg: 'rgba(251, 191, 36, 0.2)',
-    bannerViewFg: '#fde68a',
-    bannerViewBorder: '#fbbf24',
+    bannerViewBg: '#3a2e10',
+    bannerViewFg: '#f5d98a',
+    bannerViewBorder: '#6b5518',
 
     // Mode banner/header colors (Edit mode - Blue)
-    bannerEditBg: '#1e3a5f',
-    bannerEditFg: '#93c5fd',
-    bannerEditBorder: '#60a5fa',
+    bannerEditBg: '#1a2540',
+    bannerEditFg: '#a9c1ff',
+    bannerEditBorder: '#33487a',
 
     // Field states
-    inputBg: '#27272a',
-    inputBorder: '#3f3f46',
-    inputFocusBorder: '#38bdf8',
-    inputDisabledBg: '#18181b',
-    inputDisabledFg: '#71717a',
+    inputBg: '#171a1f',
+    inputBorder: '#4b5462',
+    inputFocusBorder: '#8aabff',
+    inputDisabledBg: '#1d2127',
+    inputDisabledFg: '#9aa4b2',
 
     // Text colors
-    label: '#f3f4f6',
-    placeholder: '#71717a',
-    description: '#a1a1aa',
+    label: '#e9ecf1',
+    placeholder: '#7d8795',
+    description: '#9aa4b2',
+
+    // Quiet surfaces and tints
+    fill: '#1d2127',
+    fillPress: '#2a3038',
+    borderStrong: '#4b5462',
+    primarySoft: '#1f2a44',
+    errorSoft: '#3a1f1c',
   },
 
   // Spacing (same as light theme)
@@ -236,11 +255,17 @@ export const darkTheme = {
     },
   },
 
+  // Controls: one height for inputs, pickers and yes/no; sized for touch
+  control: {
+    height: 48,
+    paddingX: 14,
+  },
+
   // Border radius
   borderRadius: {
     sm: 4,
-    md: 6,
-    lg: 8,
+    md: 8,
+    lg: 12,
     full: 999,
   },
 

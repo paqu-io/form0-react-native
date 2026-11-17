@@ -1,11 +1,9 @@
 import { useBuildingPlanPresentation } from '../building-plan/presentation.jsx';
 import React from 'react';
-import { useTheme } from '../theme-context.jsx';
-import { TextInput } from '../typography.jsx';
+import { ControlTextInput } from '../control-input.jsx';
 
 export function NumericFieldComponent({ field, value, onChange, onKeyDown, inputProps = {} }) {
   const { locale } = useBuildingPlanPresentation();
-  const { theme } = useTheme();
   const { readOnly: _ignoredReadOnly, required: _ignoredRequired, ...restInputProps } = inputProps;
   const isDisabled = inputProps.readOnly;
 
@@ -19,7 +17,7 @@ export function NumericFieldComponent({ field, value, onChange, onKeyDown, input
   };
 
   return (
-    <TextInput
+    <ControlTextInput
       value={
         value === null || value === undefined
           ? ''
@@ -28,19 +26,7 @@ export function NumericFieldComponent({ field, value, onChange, onKeyDown, input
       onChangeText={handleChange}
       onKeyPress={onKeyDown}
       keyboardType="numeric"
-      editable={!isDisabled}
-      placeholderTextColor={theme.color.placeholder}
-      style={[
-        {
-          borderWidth: 1,
-          borderColor: theme.color.inputBorder,
-          borderRadius: theme.borderRadius.md,
-          padding: 8,
-          backgroundColor: isDisabled ? theme.color.inputDisabledBg : theme.color.inputBg,
-          color: isDisabled ? theme.color.inputDisabledFg : theme.color.foreground,
-        },
-        restInputProps.style,
-      ]}
+      disabled={Boolean(isDisabled)}
       {...restInputProps}
     />
   );

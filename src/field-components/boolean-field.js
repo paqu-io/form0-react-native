@@ -1,6 +1,7 @@
 import React from 'react';
 import { Pressable, View } from 'react-native';
 import { useTheme } from '../theme-context.jsx';
+import { segmentStyle } from '../control-styles.js';
 import { Text } from '../typography.jsx';
 
 function mapChoice(field, value) {
@@ -31,28 +32,28 @@ export function BooleanFieldComponent({ field, value, onChange, readOnly }) {
   };
 
   return (
-    <View style={{ flexDirection: 'row' }}>
-      {choices.map((choice, index) => {
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+      {choices.map((choice) => {
         const isSelected = selectedChoice === choice.value;
         return (
           <Pressable
             key={choice.value}
             onPress={() => handleSelect(choice.value)}
             disabled={readOnly}
-            style={{
-              paddingVertical: 8,
-              paddingHorizontal: 12,
-              borderRadius: theme.borderRadius.md,
-              borderWidth: 1,
-              borderColor: isSelected ? theme.color.primary : theme.color.inputBorder,
-              backgroundColor: isSelected ? theme.color.primary : theme.color.inputBg,
-              marginRight: index < choices.length - 1 ? 8 : 0,
-              opacity: readOnly ? 0.7 : 1,
-            }}
+            accessibilityRole="radio"
+            accessibilityState={{ selected: isSelected, disabled: Boolean(readOnly) }}
+            // Two or three options share the row and wrap if their labels are long.
+            style={({ pressed }) => [
+              segmentStyle(theme, { selected: isSelected, disabled: readOnly, pressed }),
+              { flexGrow: 1, flexBasis: 0 },
+            ]}
           >
             <Text
               style={{
-                color: isSelected ? theme.color.buttonFg : theme.color.foreground,
+                color: isSelected ? theme.color.background : theme.color.foreground,
+                fontSize: theme.fontSize.md,
+                fontWeight: theme.fontWeight.medium,
+                textAlign: 'center',
               }}
             >
               {choice.label || choice.value}

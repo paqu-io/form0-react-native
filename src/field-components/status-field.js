@@ -1,6 +1,7 @@
 import React from 'react';
 import { Pressable, View } from 'react-native';
 import { useTheme } from '../theme-context.jsx';
+import { segmentStyle } from '../control-styles.js';
 import { Text } from '../typography.jsx';
 
 export function StatusFieldComponent({ field, value, onChange, readOnly }) {
@@ -22,21 +23,16 @@ export function StatusFieldComponent({ field, value, onChange, readOnly }) {
             key={choice.value}
             onPress={() => handleSelect(choice.value)}
             disabled={isDisabled}
-            style={{
-              paddingVertical: 6,
-              paddingHorizontal: 10,
-              borderRadius: theme.borderRadius.md,
-              borderWidth: 1,
-              borderColor: isSelected ? theme.color.primary : theme.color.inputBorder,
-              backgroundColor: isSelected ? theme.color.primary : theme.color.inputBg,
-              marginRight: index < choices.length - 1 ? 8 : 0,
-              marginBottom: 8,
-              opacity: isDisabled ? 0.7 : 1,
-            }}
+            style={({ pressed }) => [
+              segmentStyle(theme, { selected: isSelected, disabled: isDisabled, pressed }),
+              { marginRight: index < choices.length - 1 ? 8 : 0, marginBottom: 8 },
+            ]}
           >
             <Text
               style={{
-                color: isSelected ? theme.color.buttonFg : theme.color.foreground,
+                color: isSelected ? theme.color.background : theme.color.foreground,
+                fontSize: theme.fontSize.md,
+                fontWeight: theme.fontWeight.medium,
               }}
             >
               {choice.label || choice.value}

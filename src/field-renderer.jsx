@@ -23,6 +23,11 @@ export function FieldRenderer({
   eventInteractions,
   inputRef,
   showError = true,
+  // Building plan fields only. All optional and presentational.
+  labelTag = null, // where the field sits, e.g. "Room side"
+  sourceMode = null, // 'inherit' | 'override'
+  sourceLabel = null, // e.g. "Floor default" or "This wall"
+  onResetSource = null, // present when an overridden value can return to the inherited one
 }) {
   const presentation = useBuildingPlanPresentation();
   field = presentation.field(field);
@@ -132,11 +137,10 @@ export function FieldRenderer({
     return <View style={styles.controlsContainer}>{controls}</View>;
   };
 
+  // Fields are separated by space, not by a line. The reserved error row below each control
+  // provides most of it.
   const fieldContainerStyle = {
-    paddingVertical: theme.spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: theme.color.border,
-    marginBottom: theme.spacing.xs,
+    paddingVertical: 6,
   };
 
   // Label row with text and controls
@@ -152,6 +156,29 @@ export function FieldRenderer({
       >
         {label} {required ? '*' : ''}
       </Text>
+      {labelTag ? (
+        <View
+          style={{
+            marginLeft: 8,
+            paddingHorizontal: 6,
+            paddingVertical: 1,
+            borderRadius: 5,
+            backgroundColor: theme.color.fillPress,
+          }}
+        >
+          <Text
+            style={{
+              color: theme.color.description,
+              fontSize: 10,
+              fontWeight: theme.fontWeight.semibold,
+              letterSpacing: 0.4,
+              textTransform: 'uppercase',
+            }}
+          >
+            {labelTag}
+          </Text>
+        </View>
+      ) : null}
       {renderLabelControls()}
     </View>
   );
@@ -181,11 +208,72 @@ export function FieldRenderer({
       </View>
     ) : null;
 
+  // Where a building plan value comes from: a tag naming the source while inherited, the
+  // reset button once the value is set on the row. Inside text and number controls; under
+  // the others.
+  const sourceInside = Boolean(sourceMode) && ['TextField', 'NumericField'].includes(field.type);
+  const sourceNode = !sourceMode ? null : sourceMode === 'override' && onResetSource ? (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onResetSource}
+      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+      style={({ pressed }) => ({
+        minHeight: 34,
+        paddingHorizontal: 10,
+        justifyContent: 'center',
+        borderRadius: 6,
+        borderWidth: 1,
+        borderColor: theme.color.borderStrong,
+        backgroundColor: pressed ? theme.color.fillPress : theme.color.background,
+      })}
+    >
+      <Text
+        style={{ color: theme.color.foreground, fontSize: 12, fontWeight: theme.fontWeight.semibold }}
+      >
+        Reset to inheritance
+      </Text>
+    </Pressable>
+  ) : (
+    <View
+      accessibilityLabel={`${sourceMode === 'inherit' ? 'Inherited from' : 'Set on'} ${String(sourceLabel || '').toLowerCase()}`}
+      style={{
+        minHeight: 28,
+        paddingHorizontal: 8,
+        justifyContent: 'center',
+        borderRadius: 6,
+        backgroundColor: theme.color.fillPress,
+      }}
+    >
+      <Text
+        style={{ color: theme.color.description, fontSize: 12, fontWeight: theme.fontWeight.semibold }}
+      >
+        {sourceLabel}
+      </Text>
+    </View>
+  );
+
   const inputProps = {
     name: field.data_name,
     accessibilityLabel: label,
     readOnly,
     required,
+    // Lets text controls draw their invalid state; other controls ignore it.
+    invalid: Boolean(error),
+    ...(sourceInside
+      ? {
+          style: {
+            paddingRight: sourceMode === 'override' && onResetSource ? 176 : 132,
+            // An inherited value reads as linked, not typed.
+            ...(sourceMode === 'inherit' && !readOnly
+              ? {
+                  borderStyle: 'dashed',
+                  backgroundColor: theme.color.fill,
+                  color: theme.color.description,
+                }
+              : null),
+          },
+        }
+      : null),
     onFocus: (event) => {
       onFocus?.(event);
       if (['TextField', 'NumericField'].includes(field.type))
@@ -210,11 +298,32 @@ export function FieldRenderer({
     />
   );
 
+  const fieldControl = !sourceNode ? (
+    fieldInput
+  ) : sourceInside ? (
+    <View style={{ justifyContent: 'center' }}>
+      {fieldInput}
+      <View style={{ position: 'absolute', right: 7 }}>{sourceNode}</View>
+    </View>
+  ) : (
+    <View style={{ gap: 6 }}>
+      {fieldInput}
+      <View style={{ flexDirection: 'row' }}>{sourceNode}</View>
+    </View>
+  );
+
   // Error container with reserved height to prevent layout shifts
   const errorNode = showError ? (
     <View style={{ minHeight: 18, marginTop: 4 }}>
       {error ? (
-        <Text style={{ color: theme.color.error, fontSize: theme.fontSize.xs, lineHeight: 16 }}>
+        <Text
+          style={{
+            color: theme.color.error,
+            fontSize: theme.fontSize.xs,
+            lineHeight: 16,
+            fontWeight: theme.fontWeight.medium,
+          }}
+        >
           {error}
         </Text>
       ) : null}
@@ -411,7 +520,7 @@ export function FieldRenderer({
         </View>
         <View style={{ flex: 1 }}>
           {inlineImageNode}
-          {fieldInput}
+          {fieldControl}
           {errorNode}
         </View>
         {descriptionModal}
@@ -426,7 +535,7 @@ export function FieldRenderer({
       {labelNode}
       {subtextNode}
       {inlineImageNode}
-      {fieldInput}
+      {fieldControl}
       {errorNode}
       {descriptionModal}
       {imageModal}
@@ -440,6 +549,7 @@ const styles = {
     flexDirection: 'row',
     alignItems: 'center',
     minHeight: 24,
+    marginBottom: 6,
   },
   controlsContainer: {
     flexDirection: 'row',

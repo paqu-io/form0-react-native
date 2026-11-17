@@ -125,13 +125,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    // 44pt is the smallest comfortable touch target.
+    minHeight: 44,
     paddingVertical: 8,
-    paddingHorizontal: 12,
+    paddingHorizontal: 14,
     borderRadius: 8,
     minWidth: 80,
     gap: 6,
   },
   buttonText: {
-    fontWeight: '500',
+    fontWeight: '600',
   },
 });

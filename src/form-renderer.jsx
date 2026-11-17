@@ -84,6 +84,7 @@ import {
   buildingPlanRowTitle,
 } from 'form0-core';
 import { BuildingPlanCanvas } from './building-plan/canvas.jsx';
+import { ControlTextInput } from './control-input.jsx';
 import { pickOwnedValues } from './utils/value-updates.js';
 
 const SECTION_TYPES = new Set(['Section', 'BuildingPlanSection']);
@@ -1901,6 +1902,8 @@ function FormRendererContent({
         sectionMetadata: sectionMeta = {},
         onDrilldownNavigate,
         parentSectionPath = [],
+        // Labels of the inline sections that enclose these elements, outermost first.
+        enclosingSections = [],
       }
     ) => {
       const activeDrilldownSectionId =
@@ -1969,15 +1972,15 @@ function FormRendererContent({
       const sectionHeaderBandStyle = {
         backgroundColor: t.color.section,
         paddingVertical: 12,
-        paddingHorizontal: t.spacing.md,
+        paddingHorizontal: 14,
         minHeight: 44,
         justifyContent: 'center',
         borderBottomWidth: 1,
         borderBottomColor: sectionBorderColor,
       };
       const sectionBodyStyle = {
-        paddingVertical: t.spacing.sm,
-        paddingHorizontal: t.spacing.md,
+        paddingVertical: 8,
+        paddingHorizontal: 14,
         width: '100%',
         minWidth: 0,
       };
@@ -2081,14 +2084,27 @@ function FormRendererContent({
               style={{
                 borderWidth: 1,
                 borderColor: t.color.sectionBorder || t.color.border,
-                borderLeftWidth: 5,
-                borderLeftColor: t.color.primary,
                 borderRadius: 8,
-                padding: 12,
+                paddingVertical: 10,
+                paddingRight: 10,
+                paddingLeft: 20,
                 marginBottom: 12,
-                backgroundColor: t.color.section,
+                backgroundColor: t.color.background,
               }}
             >
+              {/* Accent bar: marks a section that opens separately. Inset, so it stays straight. */}
+              <View
+                pointerEvents="none"
+                style={{
+                  position: 'absolute',
+                  left: 6,
+                  top: 8,
+                  bottom: 8,
+                  width: 4,
+                  borderRadius: 2,
+                  backgroundColor: t.color.primary,
+                }}
+              />
               <View
                 style={{
                   flexDirection: 'row',
@@ -2125,14 +2141,13 @@ function FormRendererContent({
                   style={({ pressed }) => ({
                     flexDirection: 'row',
                     alignItems: 'center',
+                    minHeight: 40,
                     paddingVertical: 6,
-                    paddingHorizontal: 10,
-                    borderRadius: 6,
-                    backgroundColor: pressed
-                      ? t.color.drilldownButtonBg || t.color.buttonBg
-                      : 'transparent',
+                    paddingHorizontal: 12,
+                    borderRadius: 8,
+                    backgroundColor: pressed ? t.color.fillPress : t.color.background,
                     borderWidth: 1,
-                    borderColor: t.color.border,
+                    borderColor: t.color.borderStrong || t.color.border,
                     gap: 4,
                   })}
                 >
@@ -2189,14 +2204,27 @@ function FormRendererContent({
                   style={{
                     borderWidth: 1,
                     borderColor: t.color.sectionBorder || t.color.border,
-                    borderLeftWidth: 5,
-                    borderLeftColor: t.color.primary,
                     borderRadius: 8,
-                    padding: 12,
+                    paddingVertical: 10,
+                    paddingRight: 10,
+                    paddingLeft: 20,
                     marginBottom: 12,
-                    backgroundColor: t.color.section,
+                    backgroundColor: t.color.background,
                   }}
                 >
+                  {/* Accent bar: marks a section that opens separately. Inset, so it stays straight. */}
+                  <View
+                    pointerEvents="none"
+                    style={{
+                      position: 'absolute',
+                      left: 6,
+                      top: 8,
+                      bottom: 8,
+                      width: 4,
+                      borderRadius: 2,
+                      backgroundColor: t.color.primary,
+                    }}
+                  />
                   <View
                     style={{
                       flexDirection: 'row',
@@ -2220,14 +2248,13 @@ function FormRendererContent({
                       style={({ pressed }) => ({
                         flexDirection: 'row',
                         alignItems: 'center',
+                        minHeight: 40,
                         paddingVertical: 6,
-                        paddingHorizontal: 10,
-                        borderRadius: 6,
-                        backgroundColor: pressed
-                          ? t.color.drilldownButtonBg || t.color.buttonBg
-                          : 'transparent',
+                        paddingHorizontal: 12,
+                        borderRadius: 8,
+                        backgroundColor: pressed ? t.color.fillPress : t.color.background,
                         borderWidth: 1,
-                        borderColor: t.color.border,
+                        borderColor: t.color.borderStrong || t.color.border,
                         gap: 4,
                       })}
                     >
@@ -2329,23 +2356,53 @@ function FormRendererContent({
             }
           }
 
-          // Inline section (default) - render normally
+          // Inline section (default). Nested sections are flat: only the outermost one is a card;
+          // deeper ones keep a full-width header band that shows the path to them.
+          const isNestedSection = enclosingSections.length > 0;
           return (
             <View
               key={sectionId || Math.random().toString(36)}
               ref={sectionRef}
-              style={sectionCardStyle}
+              style={
+                isNestedSection
+                  ? {
+                      marginTop: 8,
+                      marginHorizontal: -sectionBodyStyle.paddingHorizontal,
+                      width: 'auto',
+                      alignSelf: 'stretch',
+                    }
+                  : sectionCardStyle
+              }
             >
               {field.label || field.description ? (
-                <View style={sectionHeaderBandStyle}>
+                <View
+                  style={
+                    isNestedSection
+                      ? {
+                          ...sectionHeaderBandStyle,
+                          paddingVertical: 8,
+                          minHeight: 36,
+                          backgroundColor: t.color.fill || t.color.section,
+                          borderTopWidth: 1,
+                          borderTopColor: sectionBorderColor,
+                        }
+                      : sectionHeaderBandStyle
+                  }
+                >
                   {field.label ? (
                     <Text
                       style={{
                         fontWeight: t.fontWeight.bold,
-                        fontSize: t.fontSize.base,
+                        fontSize: isNestedSection ? t.fontSize.sm : t.fontSize.base,
                         color: t.color.sectionHeader || t.color.foreground,
                       }}
                     >
+                      {isNestedSection ? (
+                        <Text style={{ fontWeight: t.fontWeight.medium, color: t.color.description }}>
+                          {enclosingSections.length > 2 ? '… › ' : ''}
+                          {enclosingSections.slice(-2).join(' › ')} ›{' '}
+                        </Text>
+                      ) : null}
                       <BuildingPlanFieldLabel field={field} />
                     </Text>
                   ) : null}
@@ -2380,6 +2437,9 @@ function FormRendererContent({
                   sectionMetadata: sectionMeta,
                   onDrilldownNavigate,
                   parentSectionPath: sectionPath,
+                  enclosingSections: field.label
+                    ? [...enclosingSections, field.label]
+                    : enclosingSections,
                 })}
               </View>
             </View>
@@ -2413,61 +2473,8 @@ function FormRendererContent({
                 : undefined
             }
           >
-            {(planField?.outside || planField?.opposite) && !planField.source && (
-              <Text accessibilityLabel={planField.outside ? 'Exterior' : 'Opposite face'}>
-                {planField.outside ? 'Exterior' : 'Opposite face'}
-              </Text>
-            )}
-            {planField?.source && (
-              <View
-                accessibilityLabel={
-                  planField.outside
-                    ? 'Exterior'
-                    : planField.opposite
-                      ? 'Opposite face'
-                      : planField.scope === 'physical_wall'
-                        ? 'Shared physical wall'
-                        : 'Room side'
-                }
-                style={{ marginBottom: 6 }}
-              >
-                <Text
-                  style={{
-                    color: t.color.description,
-                    fontSize: t.fontSize.sm,
-                  }}
-                >
-                  {planField.outside
-                    ? 'Exterior'
-                    : planField.opposite
-                      ? 'Opposite face'
-                      : planField.scope === 'physical_wall'
-                        ? 'Shared physical wall'
-                        : 'Room side'}{' '}
-                  · {planField.source.mode === 'inherit' ? 'Inherited from ' : 'Override at '}
-                  {{
-                    floor: 'floor default',
-                    room: 'room default',
-                    physical_wall: 'this wall',
-                    room_face: 'this room side',
-                    construction_segment: 'this wall portion',
-                    schema: 'form default',
-                  }[planField.source.scope] || planField.source.scope}
-                </Text>
-                {!fieldReadOnly &&
-                  planField.inheritable &&
-                  planField.source.mode === 'override' && (
-                    <Pressable
-                      accessibilityRole="button"
-                      onPress={() => controller.resetBuildingPlanProperty(planField.dataName)}
-                      style={{ minHeight: 44, justifyContent: 'center' }}
-                    >
-                      <Text style={{ color: t.color.primary }}>Reset to inheritance</Text>
-                    </Pressable>
-                  )}
-              </View>
-            )}
             <FieldRenderer
+              {...buildingPlanFieldPresentation(planField, fieldReadOnly, controller)}
               field={field}
               value={fieldValue}
               readOnly={fieldReadOnly}
@@ -3288,6 +3295,7 @@ function FormRendererInner({
           canSubmit={canPrimaryAction}
           showPrimaryActionsInViewMode={showPrimaryActionsInViewMode}
           onTitlePress={canOpenNavigationSheet ? () => setNavigationSheetVisible(true) : undefined}
+          issueCount={Array.isArray(navigationIssues) ? navigationIssues.length : 0}
         />
       )}
       {showHeader && !activeRepeatableScreen ? headerAccessory : null}
@@ -3708,6 +3716,39 @@ function NavigationSectionTree({ sections = [], activeSectionId = null, onSelect
   );
 }
 
+const PLAN_SOURCE_LABELS = {
+  floor: 'Floor default',
+  room: 'Room default',
+  physical_wall: 'This wall',
+  room_face: 'This room side',
+  construction_segment: 'This wall portion',
+  schema: 'Form default',
+};
+
+// How a building plan field presents its position and the source of its value: a tag after
+// the label, and inside the control either the source or the reset button.
+function buildingPlanFieldPresentation(planField, readOnly, controller) {
+  if (!planField) return null;
+  const labelTag = planField.outside
+    ? 'Exterior'
+    : planField.opposite
+      ? 'Opposite face'
+      : !planField.source
+        ? null
+        : planField.scope === 'physical_wall'
+          ? 'Shared physical wall'
+          : 'Room side';
+  if (!planField.source) return labelTag ? { labelTag } : null;
+  const { mode, scope } = planField.source;
+  const canReset = planField.inheritable && mode === 'override' && !readOnly;
+  return {
+    labelTag,
+    sourceMode: mode === 'inherit' ? 'inherit' : 'override',
+    sourceLabel: PLAN_SOURCE_LABELS[scope] || scope,
+    onResetSource: canReset ? () => controller.resetBuildingPlanProperty(planField.dataName) : null,
+  };
+}
+
 function NavigationSectionNode({ node, level, activeSectionId, onSelectSection, theme }) {
   if (!node?.id) {
     return null;
@@ -3720,28 +3761,62 @@ function NavigationSectionNode({ node, level, activeSectionId, onSelectSection, 
     <View style={{ gap: 8 }}>
       <Pressable
         onPress={() => onSelectSection?.(node.id)}
+        accessibilityRole="button"
+        accessibilityState={{ selected: isActive }}
         style={({ pressed }) => ({
           marginLeft: level * 14,
-          paddingVertical: 12,
-          paddingHorizontal: 14,
-          borderRadius: 12,
+          minHeight: 48,
+          paddingVertical: 10,
+          paddingLeft: 18,
+          paddingRight: 12,
+          borderRadius: 10,
           borderWidth: 1,
-          borderColor: isActive ? theme.color.buttonBorder : theme.color.border,
-          backgroundColor: isActive
-            ? theme.color.buttonBg
-            : pressed
-              ? theme.color.cancelHoverBg
+          borderColor: isActive ? theme.color.borderStrong || theme.color.border : theme.color.border,
+          backgroundColor: pressed
+            ? theme.color.fillPress || theme.color.cancelHoverBg
+            : isActive
+              ? theme.color.background
               : theme.color.section,
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 8,
         })}
       >
+        {isActive ? (
+          // The current section: an inset accent bar, as on web.
+          <View
+            pointerEvents="none"
+            style={{
+              position: 'absolute',
+              left: 6,
+              top: 10,
+              bottom: 10,
+              width: 4,
+              borderRadius: 2,
+              backgroundColor: theme.color.primary,
+            }}
+          />
+        ) : null}
         <Text
           style={{
-            color: isActive ? theme.color.buttonFg : theme.color.foreground,
-            fontWeight: '600',
+            flex: 1,
+            color: theme.color.foreground,
+            fontWeight: isActive ? '700' : '500',
           }}
         >
           {node.label || 'Section'}
         </Text>
+        {/* One chevron: opens separately. Two: also holds several entries. */}
+        {node.type === 'RepeatableSection' || node.display === 'drilldown' ? (
+          <View style={{ flexDirection: 'row' }}>
+            <ChevronRight size={16} color={theme.color.icon} strokeWidth={2} />
+            {node.type === 'RepeatableSection' ? (
+              <View style={{ marginLeft: -9 }}>
+                <ChevronRight size={16} color={theme.color.icon} strokeWidth={2} />
+              </View>
+            ) : null}
+          </View>
+        ) : null}
       </Pressable>
       {hasChildren ? (
         <View style={{ gap: 8 }}>
@@ -4885,37 +4960,55 @@ function OperationAlertDialog({ visible, alert, onClose }) {
             {message ? <Text style={{ color: theme.color.description }}>{message}</Text> : null}
           </View>
           {alert?.input && (
-            <TextInput
+            <ControlTextInput
               accessibilityLabel={alert.placeholder || 'Response'}
               placeholder={alert.placeholder}
               value={input}
               onChangeText={setInput}
-              style={{ color: theme.color.foreground, padding: 8 }}
+              style={{ marginBottom: 16 }}
             />
           )}
-          <View
-            style={{
-              flexDirection: 'row',
-              justifyContent: 'flex-end',
-              flexWrap: 'wrap',
-            }}
-          >
-            {(alert?.buttons || [{ id: 'OK', label: 'OK' }]).map((button) => (
-              <Pressable
-                key={button.id}
-                onPress={() => onClose(alert?.resolve ? { value: button.id, input } : undefined)}
-                style={({ pressed }) => ({
-                  paddingVertical: 10,
-                  paddingHorizontal: 14,
-                  borderRadius: 999,
-                  backgroundColor: pressed ? theme.color.buttonHoverBg : theme.color.buttonBg,
-                })}
-              >
-                <Text style={{ color: theme.color.buttonFg, fontWeight: '600' }}>
-                  {button.label}
-                </Text>
-              </Pressable>
-            ))}
+          {/* Buttons are stacked at full width. The first is the default action and keeps the
+              primary style; the others are secondary. The schema's order is kept. */}
+          <View style={{ gap: 8 }}>
+            {(alert?.buttons || [{ id: 'OK', label: 'OK' }]).map((button, index) => {
+              const primary = index === 0;
+              return (
+                <Pressable
+                  key={button.id}
+                  accessibilityRole="button"
+                  onPress={() => onClose(alert?.resolve ? { value: button.id, input } : undefined)}
+                  style={({ pressed }) => ({
+                    minHeight: theme.control?.height ?? 48,
+                    paddingHorizontal: 16,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    borderRadius: theme.borderRadius.md,
+                    borderWidth: 1,
+                    borderColor: primary
+                      ? theme.color.buttonBorder
+                      : theme.color.borderStrong || theme.color.border,
+                    backgroundColor: primary
+                      ? pressed
+                        ? theme.color.buttonHoverBg
+                        : theme.color.buttonBg
+                      : pressed
+                        ? theme.color.fillPress || theme.color.cancelHoverBg
+                        : theme.color.background,
+                  })}
+                >
+                  <Text
+                    style={{
+                      color: primary ? theme.color.buttonFg : theme.color.foreground,
+                      fontWeight: '600',
+                      fontSize: theme.fontSize.md,
+                    }}
+                  >
+                    {button.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
           </View>
         </Pressable>
       </Pressable>

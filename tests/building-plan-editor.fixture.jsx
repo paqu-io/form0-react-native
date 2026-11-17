@@ -152,7 +152,9 @@ export function runBuildingPlanEditorTests(FormRenderer) {
       fireEvent.change(input, { target: { value: '400' } });
       expect(screen.queryByRole('button', { name: 'Done', exact: true })).toBeNull();
       fireEvent.blur(input);
-      await screen.findByText(/Override at this wall/);
+      // The value is set on this wall portion: the field offers the reset, or names where it
+      // is set when it cannot be reset.
+      await screen.findByText(/Reset to inheritance|This wall/);
       fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
       await screen.findByText('Walls 5');
       fireEvent.click(await screen.findByRole('button', { name: 'Back', exact: true }));

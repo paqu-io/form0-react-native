@@ -1,5 +1,6 @@
 import React from 'react';
 import { View, Pressable, StyleSheet, Platform } from 'react-native';
+import { ChevronRight } from 'lucide-react-native';
 import { FormActionButton as ActionButton } from './form-action-button.jsx';
 import { useTheme } from './theme-context.jsx';
 import { Text } from './typography.jsx';
@@ -48,6 +49,8 @@ export function FormHeader({
   secondaryRightAction,
   onTitlePress,
   titleAccessibilityHint = 'Open form navigation',
+  // Number of validation issues; shown beside the title while it is above zero.
+  issueCount = 0,
   style,
   includeSafeArea = true,
 }) {
@@ -60,12 +63,14 @@ export function FormHeader({
 
   const isReadOnly = mode === 'readonly';
 
-  // Mode-based header colors
-  const headerBg = isReadOnly ? theme.color.bannerViewBg : theme.color.bannerEditBg;
-  const headerBorderColor = isReadOnly
-    ? theme.color.bannerViewBorder
-    : theme.color.bannerEditBorder;
-  const titleColor = isReadOnly ? theme.color.bannerViewFg : theme.color.bannerEditFg;
+  // The header itself is neutral; the mode is a small pill under the title, in the theme's
+  // banner colours.
+  const headerBg = theme.color.background;
+  const headerBorderColor = theme.color.border;
+  const titleColor = theme.color.foreground;
+  const pillBg = isReadOnly ? theme.color.bannerViewBg : theme.color.bannerEditBg;
+  const pillBorder = isReadOnly ? theme.color.bannerViewBorder : theme.color.bannerEditBorder;
+  const pillFg = isReadOnly ? theme.color.bannerViewFg : theme.color.bannerEditFg;
 
   // Resolve left action (prefer new prop, fallback to legacy)
   const resolvedLeftAction = leftAction || (typeof onCancel === 'function' ? {
@@ -99,15 +104,42 @@ export function FormHeader({
   // Handle secondary right action (e.g., Edit button when there's also a primary action)
   const resolvedSecondaryRightAction = secondaryRightAction;
   const canPressTitle = typeof onTitlePress === 'function' && Boolean(formName);
+  const modePill = (
+    <View style={[styles.modePill, { backgroundColor: pillBg, borderColor: pillBorder }]}>
+      <Text style={[styles.modePillText, { color: pillFg }]}>
+        {isReadOnly ? 'Viewing' : 'Editing'}
+      </Text>
+    </View>
+  );
   const titleNode = formName ? (
-    <Text
-      style={[styles.title, { color: titleColor, fontSize: theme.fontSize.lg }]}
-      numberOfLines={1}
-      ellipsizeMode="tail"
-    >
-      {formName}
-    </Text>
-  ) : null;
+    <View style={styles.titleStack}>
+      <View style={styles.titleRow}>
+        <Text
+          style={[styles.title, { color: titleColor, fontSize: theme.fontSize.lg }]}
+          numberOfLines={1}
+          ellipsizeMode="tail"
+        >
+          {formName}
+        </Text>
+        {canPressTitle && issueCount > 0 ? (
+          <View style={[styles.issueCount, { backgroundColor: theme.color.error }]}>
+            <Text style={[styles.issueCountText, { color: theme.color.background }]}>
+              {issueCount}
+            </Text>
+          </View>
+        ) : null}
+        {canPressTitle ? (
+          // A small chevron shows the title opens the sections and issues sheet.
+          <View style={styles.titleChevron}>
+            <ChevronRight size={16} color={theme.color.icon} strokeWidth={2} />
+          </View>
+        ) : null}
+      </View>
+      {modePill}
+    </View>
+  ) : (
+    modePill
+  );
 
   return (
     <View
@@ -186,9 +218,54 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignSelf: 'stretch',
   },
+  // Stretches to the space between the buttons, so a long title truncates instead of running
+  // under them.
+  titleStack: {
+    alignSelf: 'stretch',
+    alignItems: 'center',
+    minWidth: 0,
+    gap: 3,
+  },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    maxWidth: '100%',
+  },
   title: {
+    flexShrink: 1,
     fontWeight: '600',
     textAlign: 'center',
+  },
+  titleChevron: {
+    transform: [{ rotate: '90deg' }],
+  },
+  issueCount: {
+    minWidth: 16,
+    height: 16,
+    paddingHorizontal: 4,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  issueCountText: {
+    fontSize: 10,
+    lineHeight: 14,
+    fontWeight: '700',
+  },
+  modePill: {
+    paddingHorizontal: 8,
+    paddingVertical: 1,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  modePillText: {
+    fontSize: 10,
+    lineHeight: 14,
+    fontWeight: '600',
+    letterSpacing: 0.5,
+    textTransform: 'uppercase',
   },
   rightActions: {
     flexDirection: 'row',
