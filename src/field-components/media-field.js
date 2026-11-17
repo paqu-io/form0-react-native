@@ -43,21 +43,32 @@ function SourceButton({ source, kind, disabled, onPress, theme }) {
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled }}
+      // Two equal, touch-sized actions side by side.
       style={({ pressed }) => ({
+        flex: 1,
+        minHeight: theme.control?.height ?? 48,
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 6,
+        justifyContent: 'center',
+        gap: 8,
         borderWidth: 1,
-        borderColor: theme.color.inputBorder,
-        borderRadius: theme.borderRadius.full,
+        borderColor: theme.color.borderStrong || theme.color.inputBorder,
+        borderRadius: theme.borderRadius.md,
         paddingHorizontal: 12,
-        paddingVertical: 8,
         opacity: disabled ? 0.5 : 1,
-        backgroundColor: pressed ? theme.color.cancelHoverBg : theme.color.cancelBg,
+        backgroundColor: pressed ? theme.color.fillPress || theme.color.cancelHoverBg : theme.color.inputBg,
       })}
     >
-      <Icon size={16} color={theme.color.cancelFg} strokeWidth={2} />
-      <Text style={{ color: theme.color.cancelFg, fontSize: theme.fontSize.sm }}>{label}</Text>
+      <Icon size={18} color={theme.color.foreground} strokeWidth={2} />
+      <Text
+        style={{
+          color: theme.color.foreground,
+          fontSize: theme.fontSize.md,
+          fontWeight: theme.fontWeight.semibold,
+        }}
+      >
+        {label}
+      </Text>
     </Pressable>
   );
 }
@@ -115,6 +126,20 @@ function MediaField({ field, value, onChange, readOnly, inputProps = {}, picker 
 
   return (
     <View style={{ gap: 10 }}>
+      {isReadOnly ? null : (
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          {sources.map((source) => (
+            <SourceButton
+              key={source}
+              source={source}
+              kind={kind}
+              theme={theme}
+              disabled={busy || remaining === 0}
+              onPress={() => pick(source)}
+            />
+          ))}
+        </View>
+      )}
       {items.length > 0 ? (
         items.map((item) => (
           <MediaItemRow
@@ -130,20 +155,6 @@ function MediaField({ field, value, onChange, readOnly, inputProps = {}, picker 
         <Text style={{ color: theme.color.description, fontSize: theme.fontSize.sm }}>
           {LABELS[kind].empty}
         </Text>
-      )}
-      {isReadOnly ? null : (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          {sources.map((source) => (
-            <SourceButton
-              key={source}
-              source={source}
-              kind={kind}
-              theme={theme}
-              disabled={busy || remaining === 0}
-              onPress={() => pick(source)}
-            />
-          ))}
-        </View>
       )}
       {!isReadOnly && limits ? (
         <Text style={{ color: theme.color.description, fontSize: theme.fontSize.xs }}>
