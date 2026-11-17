@@ -34,5 +34,13 @@ export function formatMaskedEntry(previous, next, kind) {
     parts.push(digits.slice(offset, offset + size));
     offset += size;
   }
-  return parts.join(pattern.separator);
+  const formatted = parts.join(pattern.separator);
+  // A separator typed right after a complete group (from a keyboard that has it) is kept.
+  let boundary = 0;
+  const atGroupEnd = pattern.groups
+    .slice(0, -1)
+    .some((size) => (boundary += size) === digits.length);
+  return next.endsWith(pattern.separator) && atGroupEnd
+    ? formatted + pattern.separator
+    : formatted;
 }

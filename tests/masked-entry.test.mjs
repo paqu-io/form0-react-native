@@ -34,3 +34,10 @@ test('other formats are never rewritten', () => {
   assert.equal(formatMaskedEntry('', 'today', 'date'), 'today');
   assert.equal(formatMaskedEntry('', '2:30 pm', 'time'), '2:30 pm');
 });
+
+test('a separator typed after a complete group is kept', () => {
+  assert.equal(formatMaskedEntry('11', '11:', 'time'), '11:');
+  assert.equal(formatMaskedEntry('11:30', '11:30:', 'time'), '11:30:');
+  assert.equal(formatMaskedEntry('2026', '2026-', 'date'), '2026-');
+  assert.equal(formatMaskedEntry('1', '1:', 'time'), '1');
+});
