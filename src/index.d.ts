@@ -309,7 +309,10 @@ export type FormRendererProps = {
    * edit after the user taps Edit). New rows always start in edit mode.
    */
   repeatableEntryMode?: 'edit' | 'readonly';
+  /** Gap in points kept between the focused field and the keyboard. */
   keyboardScrollOffset?: number;
+  /** Previous / next / done bar above the keyboard. Defaults to true. */
+  keyboardToolbar?: boolean;
   debug?: boolean;
   onSchemaReady?: (schema: Record<string, any>) => void;
   labelPosition?: 'top' | 'side';

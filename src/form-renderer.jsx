@@ -28,12 +28,7 @@ import {
   ScrollView,
   View,
   Pressable,
-  KeyboardAvoidingView,
   Platform,
-  Keyboard,
-  UIManager,
-  findNodeHandle,
-  useWindowDimensions,
   Alert,
   Modal,
 } from 'react-native';
@@ -85,12 +80,12 @@ import {
 } from 'form0-core';
 import { BuildingPlanCanvas } from './building-plan/canvas.jsx';
 import { ControlTextInput } from './control-input.jsx';
+import { KeyboardFormScrollView, useKeyboardAwareScroll } from './keyboard-aware-scroll.jsx';
 import { pickOwnedValues } from './utils/value-updates.js';
 
 const SECTION_TYPES = new Set(['Section', 'BuildingPlanSection']);
 const SECTION_LIKE_TYPES = new Set(['Section', 'RepeatableSection', 'BuildingPlanSection']);
 const REPEATABLE_TYPE = 'RepeatableSection';
-const KEYBOARD_BEHAVIOR = Platform.OS === 'ios' ? 'padding' : 'height';
 const KEYBOARD_DISMISS_MODE = Platform.OS === 'ios' ? 'interactive' : 'on-drag';
 const DEFAULT_SCROLL_OFFSET = 24;
 
@@ -252,24 +247,6 @@ const FormScrollView = React.forwardRef(function FormScrollView(
   );
 });
 
-const KeyboardFormScrollView = React.forwardRef(function KeyboardFormScrollView(
-  { children, contentContainerStyle, style, ...props },
-  ref
-) {
-  return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={KEYBOARD_BEHAVIOR}>
-      <FormScrollView
-        ref={ref}
-        contentContainerStyle={contentContainerStyle}
-        style={style}
-        {...props}
-      >
-        {children}
-      </FormScrollView>
-    </KeyboardAvoidingView>
-  );
-});
-
 function isActiveNormalDrilldownSection(sectionInfo) {
   return (
     sectionInfo?.type === 'Section' && sectionInfo?.display === 'drilldown' && sectionInfo?.field
@@ -325,120 +302,6 @@ function renderActiveDrilldownSectionBody({
   );
 }
 
-function useKeyboardAwareScroll({ scrollOffset = DEFAULT_SCROLL_OFFSET } = {}) {
-  const scrollRef = useRef(null);
-  const scrollYRef = useRef(0);
-  const keyboardHeightRef = useRef(0);
-  const pendingTargetRef = useRef(null);
-  const lastScrollRef = useRef({ target: null, keyboardHeight: 0 });
-  const scrollLayoutRef = useRef({ y: 0, height: 0 });
-  const { height: windowHeight } = useWindowDimensions();
-
-  const updateScrollLayout = useCallback((callback) => {
-    const nodeHandle = findNodeHandle(scrollRef.current);
-    if (!nodeHandle) {
-      if (typeof callback === 'function') callback();
-      return;
-    }
-    UIManager.measureInWindow(nodeHandle, (x, y, width, height) => {
-      scrollLayoutRef.current = { y, height };
-      if (typeof callback === 'function') callback();
-    });
-  }, []);
-
-  const scrollToTarget = useCallback(
-    (target) => {
-      if (!target || !scrollRef.current) return;
-      const nodeHandle = typeof target === 'number' ? target : findNodeHandle(target);
-      if (!nodeHandle) return;
-      UIManager.measureInWindow(nodeHandle, (x, y, width, height) => {
-        const keyboardHeight = keyboardHeightRef.current || 0;
-        const scrollLayout = scrollLayoutRef.current;
-        const containerBottom = scrollLayout?.height
-          ? scrollLayout.y + scrollLayout.height
-          : windowHeight;
-        const layoutBottomGap = Math.max(0, windowHeight - containerBottom);
-        const effectiveKeyboardHeight = Math.max(0, keyboardHeight - layoutBottomGap);
-        const visibleBottom = containerBottom - effectiveKeyboardHeight - scrollOffset;
-        const elementBottom = y + height + scrollOffset;
-        if (elementBottom <= visibleBottom) return;
-        const delta = elementBottom - visibleBottom;
-        scrollRef.current?.scrollTo?.({
-          y: Math.max(0, scrollYRef.current + delta),
-          animated: true,
-        });
-      });
-    },
-    [scrollOffset, windowHeight]
-  );
-
-  useEffect(() => {
-    const handleKeyboardShow = (event) => {
-      keyboardHeightRef.current = event?.endCoordinates?.height ?? 0;
-      updateScrollLayout(() => {
-        if (!pendingTargetRef.current) return;
-        const signature = {
-          target: pendingTargetRef.current,
-          keyboardHeight: keyboardHeightRef.current,
-        };
-        if (
-          lastScrollRef.current.target === signature.target &&
-          lastScrollRef.current.keyboardHeight === signature.keyboardHeight
-        ) {
-          return;
-        }
-        lastScrollRef.current = signature;
-        scrollToTarget(pendingTargetRef.current);
-      });
-    };
-    const showSub =
-      Platform.OS === 'ios'
-        ? Keyboard.addListener('keyboardWillShow', handleKeyboardShow)
-        : Keyboard.addListener('keyboardDidShow', handleKeyboardShow);
-    const changeSub =
-      Platform.OS === 'ios'
-        ? Keyboard.addListener('keyboardWillChangeFrame', handleKeyboardShow)
-        : null;
-    const hideSub = Keyboard.addListener('keyboardDidHide', () => {
-      keyboardHeightRef.current = 0;
-    });
-    return () => {
-      showSub.remove();
-      changeSub?.remove?.();
-      hideSub.remove();
-    };
-  }, [scrollToTarget]);
-
-  const handleScroll = useCallback((event) => {
-    const offsetY = event?.nativeEvent?.contentOffset?.y;
-    if (typeof offsetY === 'number') {
-      scrollYRef.current = offsetY;
-    }
-  }, []);
-
-  const handleFieldFocus = useCallback(
-    (event) => {
-      const target = event?.target ?? event?.nativeEvent?.target;
-      if (!target) return;
-      pendingTargetRef.current = target;
-      lastScrollRef.current = { target: null, keyboardHeight: 0 };
-      if (keyboardHeightRef.current > 0) {
-        updateScrollLayout(() => {
-          requestAnimationFrame(() => scrollToTarget(target));
-        });
-      }
-    },
-    [scrollToTarget, updateScrollLayout]
-  );
-
-  return {
-    scrollRef,
-    onScroll: handleScroll,
-    onFieldFocus: handleFieldFocus,
-    onLayout: updateScrollLayout,
-    scrollToTarget,
-  };
-}
 
 /**
  * Simple deep equality check for change detection.
@@ -839,6 +702,8 @@ function FormRendererContent({
   mode: modeProp = 'edit',
   repeatableEntryMode,
   keyboardScrollOffset = DEFAULT_SCROLL_OFFSET,
+  // Previous / next / done bar above the keyboard.
+  keyboardToolbar = true,
   debug = false,
   onSchemaReady,
   labelPosition = 'top',
@@ -864,6 +729,11 @@ function FormRendererContent({
   const buildingPlanLocale = buildingPlanPresentation.locale;
   const mainScroll = useKeyboardAwareScroll({
     scrollOffset: keyboardScrollOffset,
+    toolbar: keyboardToolbar,
+    // Declared further down; only read after mount.
+    getFieldInputs: () => fieldInputRefs.current,
+    getFieldContainer: (name) => fieldContainerRefs.current.get(name),
+    isInputReadOnly: (name) => readOnlyInputNames.current.has(name),
   });
   const initialSnapshotRawValues = useMemo(() => {
     if (!initialSnapshot) {
@@ -962,6 +832,7 @@ function FormRendererContent({
   const valuesRef = useRef(values);
   const fieldContainerRefs = useRef(new Map());
   const fieldInputRefs = useRef(new Map());
+  const readOnlyInputNames = useRef(new Set());
   const sectionContainerRefs = useRef(new Map());
   const loadEventTriggeredRef = useRef(false);
   const previousInteractionModeRef = useRef(null);
@@ -1214,13 +1085,16 @@ function FormRendererContent({
     fieldContainerRefs.current.delete(fieldName);
   }, []);
 
-  const registerRootFieldInput = useCallback((fieldName, node) => {
+  const registerRootFieldInput = useCallback((fieldName, node, readOnly = false) => {
     if (!fieldName) return;
     if (node) {
       fieldInputRefs.current.set(fieldName, node);
+      if (readOnly) readOnlyInputNames.current.add(fieldName);
+      else readOnlyInputNames.current.delete(fieldName);
       return;
     }
     fieldInputRefs.current.delete(fieldName);
+    readOnlyInputNames.current.delete(fieldName);
   }, []);
 
   const registerRootSectionContainer = useCallback((sectionId, node) => {
@@ -2486,7 +2360,7 @@ function FormRendererContent({
               eventInteractions={controller?.eventInteraction}
               inputRef={
                 dataName && typeof registerFieldInput === 'function'
-                  ? (node) => registerFieldInput(dataName, node)
+                  ? (node) => registerFieldInput(dataName, node, fieldReadOnly)
                   : undefined
               }
               onChange={(val) => {
@@ -2995,9 +2869,7 @@ function FormRendererContent({
 
     return (
       <KeyboardFormScrollView
-        ref={mainScroll.scrollRef}
-        onScroll={mainScroll.onScroll}
-        onLayout={mainScroll.onLayout}
+        keyboard={mainScroll}
         contentContainerStyle={{ padding: 16 }}
         style={{ backgroundColor: theme.color.background }}
       >
@@ -3101,6 +2973,7 @@ function FormRendererContent({
               initialMode={repeatableEntryMode ?? interactionMode}
               validateBeforeSave
               keyboardScrollOffset={keyboardScrollOffset}
+              keyboardToolbar={keyboardToolbar}
               theme={theme}
               forceShowNavigationPanel={forceShowNavigationPanel}
             />
@@ -3970,6 +3843,7 @@ function RepeatableEditorScreen({
   initialMode = 'readonly',
   validateBeforeSave = true,
   keyboardScrollOffset,
+  keyboardToolbar = true,
   theme,
   forceShowNavigationPanel = false,
 }) {
@@ -3982,9 +3856,14 @@ function RepeatableEditorScreen({
   }, [parentReadOnly]);
   const editorScroll = useKeyboardAwareScroll({
     scrollOffset: keyboardScrollOffset,
+    toolbar: keyboardToolbar,
+    getFieldInputs: () => fieldInputRefs.current,
+    getFieldContainer: (name) => fieldContainerRefs.current.get(name),
+    isInputReadOnly: (name) => readOnlyInputNames.current.has(name),
   });
   const fieldContainerRefs = useRef(new Map());
   const fieldInputRefs = useRef(new Map());
+  const readOnlyInputNames = useRef(new Set());
   const sectionContainerRefs = useRef(new Map());
   const initialInstance = useMemo(
     () =>
@@ -4324,13 +4203,16 @@ function RepeatableEditorScreen({
     fieldContainerRefs.current.delete(fieldName);
   }, []);
 
-  const registerFieldInput = useCallback((fieldName, node) => {
+  const registerFieldInput = useCallback((fieldName, node, readOnly = false) => {
     if (!fieldName) return;
     if (node) {
       fieldInputRefs.current.set(fieldName, node);
+      if (readOnly) readOnlyInputNames.current.add(fieldName);
+      else readOnlyInputNames.current.delete(fieldName);
       return;
     }
     fieldInputRefs.current.delete(fieldName);
+    readOnlyInputNames.current.delete(fieldName);
   }, []);
 
   const registerSectionContainer = useCallback((sectionId, node) => {
@@ -4674,9 +4556,7 @@ function RepeatableEditorScreen({
         onTitlePress={canOpenNavigationSheet ? () => setNavigationSheetVisible(true) : undefined}
       />
       <KeyboardFormScrollView
-        ref={editorScroll.scrollRef}
-        onScroll={editorScroll.onScroll}
-        onLayout={editorScroll.onLayout}
+        keyboard={editorScroll}
         contentContainerStyle={{ padding: 16 }}
         style={{ backgroundColor: theme.color.background }}
       >

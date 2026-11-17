@@ -275,7 +275,8 @@ export function FieldRenderer({
         }
       : null),
     onFocus: (event) => {
-      onFocus?.(event);
+      // The field name lets the form find the whole field to keep above the keyboard.
+      onFocus?.(event, field.data_name);
       if (['TextField', 'NumericField'].includes(field.type))
         eventInteractions?.('focus', field.data_name);
     },
