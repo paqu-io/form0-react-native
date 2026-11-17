@@ -1,5 +1,6 @@
 import React from 'react';
 import { ControlTextInput } from '../control-input.jsx';
+import { formatMaskedEntry } from '../utils/masked-entry.js';
 
 // Do not hide invalid loaded values or incomplete user input through display conversion.
 const normalizeDateValue = (raw) => (typeof raw === 'string' ? raw : '');
@@ -11,7 +12,9 @@ export function DateFieldComponent({ value, onChange, onKeyDown, readOnly, input
 
   const handleChange = (text) => {
     if (typeof onChange !== 'function' || readOnly) return;
-    onChange(text === '' ? null : text);
+    // Number keypad: separators are added while digits are typed (see masked-entry.js).
+    const next = formatMaskedEntry(normalizedValue, text, 'date');
+    onChange(next === '' ? null : next);
   };
 
   return (
@@ -20,6 +23,7 @@ export function DateFieldComponent({ value, onChange, onKeyDown, readOnly, input
       onChangeText={handleChange}
       onKeyPress={onKeyDown}
       placeholder="YYYY-MM-DD"
+      keyboardType="number-pad"
       disabled={Boolean(isDisabled)}
       {...restInputProps}
     />
