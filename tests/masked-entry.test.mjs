@@ -39,5 +39,28 @@ test('a separator typed after a complete group is kept', () => {
   assert.equal(formatMaskedEntry('11', '11:', 'time'), '11:');
   assert.equal(formatMaskedEntry('11:30', '11:30:', 'time'), '11:30:');
   assert.equal(formatMaskedEntry('2026', '2026-', 'date'), '2026-');
-  assert.equal(formatMaskedEntry('1', '1:', 'time'), '1');
+});
+
+test('a separator typed after one digit pads it', () => {
+  assert.equal(formatMaskedEntry('1', '1:', 'time'), '01:');
+  assert.equal(formatMaskedEntry('9', '9:', 'time'), '09:');
+  assert.equal(formatMaskedEntry('09:3', '09:30', 'time'), '09:30');
+  assert.equal(formatMaskedEntry('12:5', '12:5:', 'time'), '12:05:');
+  assert.equal(formatMaskedEntry('2026-1', '2026-1-', 'date'), '2026-01-');
+  assert.equal(formatMaskedEntry('', '9:30', 'time'), '09:30');
+});
+
+test('a year in progress is not padded', () => {
+  assert.equal(formatMaskedEntry('202', '202-', 'date'), '202');
+});
+
+test('another order and separator, such as a locale date', () => {
+  const us = { groups: [2, 2, 4], separator: '/' };
+  assert.equal(formatMaskedEntry('', '11122001', us), '11/12/2001');
+  assert.equal(formatMaskedEntry('1', '1/', us), '01/');
+  assert.equal(formatMaskedEntry('01/5', '01/5/', us), '01/05/');
+  assert.equal(formatMaskedEntry('', '1/5/2026', us), '01/05/2026');
+  const de = { groups: [2, 2, 4], separator: '.' };
+  assert.equal(formatMaskedEntry('1112', '11122', de), '11.12.2');
+  assert.equal(formatMaskedEntry('', '11-12', de), '11-12');
 });

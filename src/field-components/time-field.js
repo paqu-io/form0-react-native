@@ -25,7 +25,7 @@ export function TimeFieldComponent({ value, onChange, onKeyDown, readOnly, input
       value={normalizedValue}
       onChangeText={handleChange}
       onKeyPress={onKeyDown}
-      placeholder="HH:MM[:SS]"
+      placeholder="HH:MM"
       keyboardType="number-pad"
       disabled={Boolean(isDisabled)}
       {...restInputProps}

@@ -112,7 +112,7 @@ export function runNativeInputAndPaginationTests(FormRenderer, field) {
         engineOptions={{ events: { lifecycle: false } }}
       />,
     );
-    const input = screen.getByPlaceholderText("HH:MM[:SS]");
+    const input = screen.getByPlaceholderText("HH:MM");
     for (const value of [
       "1",
       "11",
