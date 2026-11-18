@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { Modal, Pressable, ScrollView, View } from 'react-native';
 import { ChevronRight } from 'lucide-react-native';
 import { useTheme } from '../theme-context.jsx';
+import { afterKeyboardCloses, endTyping } from '../keyboard-dismiss.js';
 import { inputStyle } from '../control-styles.js';
 import { Text, TextInput } from '../typography.jsx';
 
@@ -59,6 +60,8 @@ export function MultiChoiceFieldComponent({ field, value, onChange, readOnly, in
 
   const toggleChoice = (choiceValue) => {
     if (readOnly) return;
+    // Choosing ends typing in another field, as on web (its keyboard would stay up).
+    endTyping();
     const next = new Set(selectedValues);
     if (next.has(choiceValue)) {
       next.delete(choiceValue);
@@ -70,6 +73,7 @@ export function MultiChoiceFieldComponent({ field, value, onChange, readOnly, in
 
   const toggleOther = () => {
     if (readOnly) return;
+    endTyping();
     emitChange(new Set(selectedValues), otherValue, !hasOtherSelection);
   };
 
@@ -79,7 +83,7 @@ export function MultiChoiceFieldComponent({ field, value, onChange, readOnly, in
 
   const openPicker = () => {
     if (readOnly) return;
-    setPickerOpen(true);
+    afterKeyboardCloses(() => setPickerOpen(true));
   };
 
   const closePicker = () => {

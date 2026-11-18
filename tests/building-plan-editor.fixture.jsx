@@ -8,6 +8,18 @@ import {
   writeBuildingPlanRecord,
 } from 'form0-core';
 
+/**
+ * The rows of the list named `label` on the screen on top: stacked screens stay mounted but
+ * hidden, and role queries see only the visible one. Trash buttons are left out.
+ */
+function listRows(label) {
+  return waitFor(() =>
+    within(screen.getAllByLabelText(label, { exact: true }).at(-1))
+      .getAllByRole('button')
+      .filter((button) => !/^Remove /.test(button.getAttribute('aria-label') || ''))
+  );
+}
+
 function fixture(withRoom = false, withCut = false, withSecondRoom = false, overrides = null) {
   const schema = {
     form: {
@@ -99,8 +111,13 @@ export function runBuildingPlanEditorTests(FormRenderer) {
       engineOptions: { events: { recordKind: 'existing' }, diagnostics: { console: false } },
     };
     const view = render(<FormRenderer {...props} locale="en" />);
-    for (let level = 0; level < 3; level++)
+    for (let level = 0; level < 2; level++)
       fireEvent.click(await screen.findByRole('button', { name: 'View', exact: true }));
+    // Rows carry the plan's own names, as the canvas tabs do.
+    expect((await listRows('Floors')).map((row) => row.getAttribute('aria-label'))).toEqual([
+      'Ground Floor',
+    ]);
+    fireEvent.click((await listRows('Floors'))[0]);
     const height = await screen.findByLabelText(/Structural clear height/);
     fireEvent.change(height, { target: { value: '3.75' } });
     fireEvent.blur(height);
@@ -130,18 +147,17 @@ export function runBuildingPlanEditorTests(FormRenderer) {
           }}
         />
       );
-      for (let level = 0; level < 3; level++)
+      for (let level = 0; level < 2; level++)
         fireEvent.click(await screen.findByRole('button', { name: 'View', exact: true }));
+      fireEvent.click((await listRows('Floors'))[0]);
       const rooms = screen.getByText('Rooms', { exact: true }).closest('div').parentElement;
       fireEvent.click(within(rooms).getByRole('button', { name: 'View', exact: true }));
-      await screen.findByText('Rooms 1');
-      fireEvent.click(screen.getAllByRole('button', { name: 'View', exact: true }).at(-1));
+      fireEvent.click((await listRows('Rooms')).at(-1));
       const walls = (await screen.findByText('Walls', { exact: true })).closest(
         'div'
       ).parentElement;
       fireEvent.click(within(walls).getByRole('button', { name: 'View', exact: true }));
-      await screen.findByText('Walls 5');
-      fireEvent.click(screen.getAllByRole('button', { name: 'View', exact: true })[0]);
+      fireEvent.click((await listRows('Walls'))[0]);
       const name =
         meta.repeatablesByNodeKey.walls.fieldsByOriginalDataName.wall_thickness.dataName;
       const input = await waitFor(() => {
@@ -156,10 +172,10 @@ export function runBuildingPlanEditorTests(FormRenderer) {
       // is set when it cannot be reset.
       await screen.findByText(/Reset to inheritance|This wall/);
       fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
-      await screen.findByText('Walls 5');
+      await listRows('Walls');
       fireEvent.click(await screen.findByRole('button', { name: 'Back', exact: true }));
       fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
-      await screen.findByText('Rooms 1');
+      await listRows('Rooms');
       fireEvent.click(await screen.findByRole('button', { name: 'Back', exact: true }));
       fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
       await waitFor(() => {
@@ -198,12 +214,12 @@ export function runBuildingPlanEditorTests(FormRenderer) {
           }}
         />
       );
-      for (let level = 0; level < 3; level++)
+      for (let level = 0; level < 2; level++)
         fireEvent.click(await screen.findByRole('button', { name: 'View', exact: true }));
+      fireEvent.click((await listRows('Floors'))[0]);
       const rooms = screen.getByText('Rooms', { exact: true }).closest('div').parentElement;
       fireEvent.click(within(rooms).getByRole('button', { name: 'View', exact: true }));
-      await screen.findByText('Rooms 1');
-      fireEvent.click(screen.getAllByRole('button', { name: 'View', exact: true }).at(-1));
+      fireEvent.click((await listRows('Rooms')).at(-1));
       await screen.findByText('Walls', { exact: true });
       const before = JSON.stringify(latest.repeatable);
       fireEvent.click(screen.getByRole('button', { name: 'Split', exact: true }));
@@ -236,7 +252,7 @@ export function runBuildingPlanEditorTests(FormRenderer) {
       );
       fireEvent.click(await screen.findByRole('button', { name: 'View', exact: true }));
       fireEvent.click(await screen.findByRole('button', { name: 'View', exact: true }));
-      fireEvent.click(screen.getByRole('button', { name: 'View', exact: true }));
+      fireEvent.click((await listRows('Floors'))[0]);
       expect(await screen.findByLabelText('Building plan canvas')).toBeTruthy();
       expect(screen.queryByText('Building plan model')).toBeNull();
       expect(screen.queryByText('Physical walls', { exact: true })).toBeNull();
@@ -245,7 +261,8 @@ export function runBuildingPlanEditorTests(FormRenderer) {
       expect(screen.queryByRole('button', { name: 'Apply', exact: true })).toBeNull();
       const rooms = screen.getByText('Rooms', { exact: true }).closest('div').parentElement;
       fireEvent.click(within(rooms).getByRole('button', { name: 'View', exact: true }));
-      fireEvent.click(await screen.findByRole('button', { name: /^\+ / }));
+      // The header's Add (an empty list also offers "+ Add the first entry").
+      fireEvent.click(await screen.findByRole('button', { name: /^\+ (?!Add the first entry)/ }));
       expect(await screen.findByRole('button', { name: 'Cancel', exact: true })).toBeTruthy();
       // The new room's walls arrive from the plan just after it opens; once they have, Cancel asks.
       expect(await screen.findByText('4 items')).toBeTruthy();
@@ -278,20 +295,19 @@ export function runBuildingPlanEditorTests(FormRenderer) {
           }}
         />
       );
-      for (let level = 0; level < 3; level++)
+      for (let level = 0; level < 2; level++)
         fireEvent.click(await screen.findByRole('button', { name: 'View', exact: true }));
+      fireEvent.click((await listRows('Floors'))[0]);
       expect(await screen.findByLabelText('Building plan canvas')).toBeTruthy();
       const rooms = screen.getByText('Rooms', { exact: true }).closest('div').parentElement;
       fireEvent.click(within(rooms).getByRole('button', { name: 'View', exact: true }));
-      await screen.findByText('Rooms 1');
-      fireEvent.click(screen.getAllByRole('button', { name: 'View', exact: true }).at(-1));
+      fireEvent.click((await listRows('Rooms')).at(-1));
       const wallsLabel = await screen.findByText('Walls', { exact: true });
       const walls = wallsLabel.closest('div').parentElement;
       for (const label of ['Columns', 'Beams', 'Objects'])
         expect(screen.getByText(label, { exact: true })).toBeTruthy();
       fireEvent.click(within(walls).getByRole('button', { name: 'View', exact: true }));
-      await screen.findByText('Walls 1');
-      fireEvent.click(screen.getAllByRole('button', { name: 'View', exact: true }).at(-1));
+      fireEvent.click((await listRows('Walls')).at(-1));
       expect(await screen.findByText('Doors', { exact: true })).toBeTruthy();
       expect(screen.getByText('Windows', { exact: true })).toBeTruthy();
       expect(screen.queryByText('Physical walls', { exact: true })).toBeNull();
@@ -313,8 +329,9 @@ export function runBuildingPlanEditorTests(FormRenderer) {
       // A record opened in view mode: its Edit puts the record, and so its rows, in edit mode.
       if (rootMode === 'readonly')
         fireEvent.click(await screen.findByRole('button', { name: 'Edit', exact: true }));
-      for (let level = 0; level < 3; level++)
+      for (let level = 0; level < 2; level++)
         fireEvent.click(await screen.findByRole('button', { name: 'View', exact: true }));
+      fireEvent.click((await listRows('Floors'))[0]);
       expect(await screen.findByLabelText('Building plan canvas')).toBeTruthy();
       expect(await screen.findByRole('button', { name: 'Save', exact: true })).toBeTruthy();
       expect(screen.queryByRole('button', { name: 'Edit', exact: true })).toBeNull();
@@ -380,12 +397,12 @@ export function runBuildingPlanEditorTests(FormRenderer) {
         engineOptions={{ events: { recordKind: 'existing' }, diagnostics: { console: false } }}
       />
     );
-    for (let level = 0; level < 3; level++)
+    for (let level = 0; level < 2; level++)
       fireEvent.click(await screen.findByRole('button', { name: 'View', exact: true }));
+    fireEvent.click((await listRows('Floors'))[0]);
     const rooms = screen.getByText('Rooms', { exact: true }).closest('div').parentElement;
     fireEvent.click(within(rooms).getByRole('button', { name: 'View', exact: true }));
-    await screen.findByText('Rooms 2');
-    fireEvent.click(screen.getAllByRole('button', { name: 'View', exact: true }).at(-1));
+    fireEvent.click((await listRows('Rooms')).at(-1));
     expect(await screen.findByRole('button', { name: 'Rooms 2', exact: true })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Rooms 1', exact: true })).toBeNull();
   });
@@ -432,12 +449,12 @@ export function runBuildingPlanEditorTests(FormRenderer) {
           engineOptions={{ events: { recordKind: 'existing' }, diagnostics: { console: false } }}
         />
       );
-      for (let level = 0; level < 3; level++)
+      for (let level = 0; level < 2; level++)
         fireEvent.click(await screen.findByRole('button', { name: 'View', exact: true }));
+      fireEvent.click((await listRows('Floors'))[0]);
       const rooms = screen.getByText('Rooms', { exact: true }).closest('div').parentElement;
       fireEvent.click(within(rooms).getByRole('button', { name: 'View', exact: true }));
-      await screen.findByText('Rooms 1');
-      fireEvent.click(screen.getAllByRole('button', { name: 'View', exact: true }).at(-1));
+      fireEvent.click((await listRows('Rooms')).at(-1));
       expect(await screen.findByText('Walls', { exact: true })).toBeTruthy();
       expect(screen.queryByText(/value-update field/)).toBeNull();
       expect(errors.filter((error) => /value-update field|child editor/.test(error))).toEqual([]);
@@ -459,17 +476,17 @@ export function runBuildingPlanEditorTests(FormRenderer) {
           engineOptions={{ events: { recordKind: 'existing' }, diagnostics: { console: false } }}
         />
       );
-      for (let level = 0; level < 3; level++)
+      for (let level = 0; level < 2; level++)
         fireEvent.click(await screen.findByRole('button', { name: 'View', exact: true }));
+      fireEvent.click((await listRows('Floors'))[0]);
       const rooms = screen.getByText('Rooms', { exact: true }).closest('div').parentElement;
       fireEvent.click(within(rooms).getByRole('button', { name: 'View', exact: true }));
-      await screen.findByText('Rooms 1');
-      fireEvent.click(screen.getAllByRole('button', { name: 'View', exact: true }).at(-1));
+      fireEvent.click((await listRows('Rooms')).at(-1));
       const walls = (await screen.findByText('Walls', { exact: true })).closest('div').parentElement;
       fireEvent.click(within(walls).getByRole('button', { name: 'View', exact: true }));
-      await screen.findByText('Walls 1');
-      // Screens stack: the last Remove belongs to the wall row on top.
-      fireEvent.click(screen.getAllByText('Remove', { exact: true }).at(-1));
+      await listRows('Walls');
+      // The last wall row's trash button (role queries see only the screen on top).
+      fireEvent.click(screen.getAllByRole('button', { name: /^Remove / }).at(-1));
       const refusal = /boundary walls follow its outline/;
       if (derived) expect(await screen.findByText(refusal)).toBeTruthy();
       else {

@@ -1,7 +1,8 @@
 import React from 'react';
 import { Pressable, View } from 'react-native';
 import { useTheme } from '../theme-context.jsx';
-import { segmentStyle } from '../control-styles.js';
+import { endTyping } from '../keyboard-dismiss.js';
+import { joinedSegmentStyle, joinedSegmentsStyle } from '../control-styles.js';
 import { Text } from '../typography.jsx';
 
 function mapChoice(field, value) {
@@ -24,6 +25,8 @@ export function BooleanFieldComponent({ field, value, onChange, readOnly }) {
 
   const handleSelect = (choiceValue) => {
     if (typeof onChange !== 'function' || readOnly) return;
+    // Choosing ends typing in another field, as on web (its keyboard would stay up).
+    endTyping();
     const mappedChoice = mapChoice(field, choiceValue);
     onChange({
       choice: mappedChoice ? [mappedChoice] : [],
@@ -32,8 +35,8 @@ export function BooleanFieldComponent({ field, value, onChange, readOnly }) {
   };
 
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-      {choices.map((choice) => {
+    <View style={joinedSegmentsStyle(theme, { disabled: readOnly })}>
+      {choices.map((choice, index) => {
         const isSelected = selectedChoice === choice.value;
         return (
           <Pressable
@@ -42,11 +45,10 @@ export function BooleanFieldComponent({ field, value, onChange, readOnly }) {
             disabled={readOnly}
             accessibilityRole="radio"
             accessibilityState={{ selected: isSelected, disabled: Boolean(readOnly) }}
-            // Two or three options share the row and wrap if their labels are long.
-            style={({ pressed }) => [
-              segmentStyle(theme, { selected: isSelected, disabled: readOnly, pressed }),
-              { flexGrow: 1, flexBasis: 0 },
-            ]}
+            // Two or three options share the row; long labels wrap inside their option.
+            style={({ pressed }) =>
+              joinedSegmentStyle(theme, { selected: isSelected, pressed, first: index === 0 })
+            }
           >
             <Text
               style={{

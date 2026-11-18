@@ -125,9 +125,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    // 44pt is the smallest comfortable touch target.
-    minHeight: 44,
-    paddingVertical: 8,
+    // 36pt to the eye, like the web header; HIT_SLOP adds 12pt on every side, so the touch
+    // target stays above the 44pt minimum.
+    minHeight: 36,
+    paddingVertical: 6,
     paddingHorizontal: 14,
     borderRadius: 8,
     minWidth: 80,

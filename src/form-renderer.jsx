@@ -38,10 +38,18 @@ import {
 } from './utils/repeatable-manager.js';
 import { useRepeatableInstanceEngine } from './use-repeatable-instance.js';
 import { FormHeader } from './form-header.jsx';
+import { BottomSheet } from './bottom-sheet.jsx';
+import { ConfirmDialog } from './confirm-dialog.jsx';
+import { afterKeyboardCloses } from './keyboard-dismiss.js';
+import {
+  FieldHighlightProvider,
+  HighlightableField,
+  useFieldHighlightState,
+} from './field-highlight.jsx';
 import { ThemeProvider, useTheme } from './theme-context.jsx';
 import { ImageResolverProvider } from './image-resolver-context.jsx';
 import { MediaPickerProvider } from './media-picker-context.jsx';
-import { ChevronRight } from 'lucide-react-native';
+import { ChevronRight, List, Trash2 } from 'lucide-react-native';
 import {
   addRepeatableInstanceToState,
   buildRepeatableParentValues,
@@ -330,14 +338,19 @@ function hasSectionNodes(sectionTree = []) {
   return Array.isArray(sectionTree) && sectionTree.length > 0;
 }
 
-/** `presentField` shows plan fields as the canvas does ("Height [m]"). */
+/**
+ * `presentField` shows plan fields as the canvas does ("Height [m]"). `fields` gives the label
+ * when an issue arrives without its field (the summary prepared by the managed events carries
+ * names only, so the cards showed data names).
+ */
 function buildNavigationIssues(
   summary,
   sectionMetadata = {},
   fieldToSectionPath = {},
   pathLabeler,
   resolveHiddenValue,
-  presentField
+  presentField,
+  fields = []
 ) {
   if (!summary?.hasErrors) {
     return [];
@@ -350,8 +363,12 @@ function buildNavigationIssues(
         ...(Array.isArray(summary.generalErrors) ? summary.generalErrors : []),
       ];
 
+  const fieldsByName = new Map(
+    fields.filter((field) => field?.data_name).map((field) => [field.data_name, field])
+  );
   return issues.map((issue, index) => {
     const fieldName = issue?.fieldName || issue?.field?.data_name || null;
+    const field = issue?.field || (fieldName ? fieldsByName.get(fieldName) : null) || null;
     const sectionPath = fieldName ? fieldToSectionPath?.[fieldName] : null;
     const sectionId =
       Array.isArray(sectionPath) && sectionPath.length > 0
@@ -365,7 +382,7 @@ function buildNavigationIssues(
       hidden: issue?.hidden === true,
       resolve: resolveHiddenValue,
       label:
-        (issue?.field && presentField ? presentField(issue.field)?.label : issue?.field?.label) ||
+        (field && presentField ? presentField(field)?.label : field?.label) ||
         fieldName ||
         `Issue ${index + 1}`,
       message: issue?.message || issue?.errorMessage || 'Validation issue',
@@ -726,6 +743,7 @@ function FormRendererContent({
   // Automatic names of new plan rows (Room 1, Door 1) follow the renderer's language.
   const buildingPlanPresentation = useBuildingPlanPresentation();
   const buildingPlanLocale = buildingPlanPresentation.locale;
+  const [rootHighlight, highlightRootField] = useFieldHighlightState();
   const mainScroll = useKeyboardAwareScroll({
     scrollOffset: keyboardScrollOffset,
     toolbar: keyboardToolbar,
@@ -1112,18 +1130,14 @@ function FormRendererContent({
       }
       const input = fieldInputRefs.current.get(fieldName) || null;
       const container = fieldContainerRefs.current.get(fieldName) || null;
-      const target = input || container;
-      if (!target) {
+      if (!input && !container) {
         return;
       }
-      mainScroll.scrollToTarget(target);
-      if (typeof input?.focus === 'function') {
-        requestAnimationFrame(() => {
-          input.focus();
-        });
-      }
+      mainScroll.focusField({ input, container });
+      // Nothing to focus: the field is pointed out instead.
+      if (typeof input?.focus !== 'function') highlightRootField(fieldName);
     },
-    [mainScroll]
+    [mainScroll, highlightRootField]
   );
 
   const focusRootSectionById = useCallback(
@@ -1342,7 +1356,8 @@ function FormRendererContent({
         interactionMode === 'edit' && typeof onResolveHiddenValue === 'function'
           ? (finding) => recordCoordinator.resolveHiddenValue(finding, onResolveHiddenValue)
           : undefined,
-        buildingPlanPresentation.field
+        buildingPlanPresentation.field,
+        validatableRootFields
       ),
     [
       fieldToSectionPath,
@@ -1353,6 +1368,7 @@ function FormRendererContent({
       recordCoordinator,
       finalSchema,
       buildingPlanPresentation,
+      validatableRootFields,
     ]
   );
   // Always available from the title (review of 2026-11-17), as the panel is on web. Before, it
@@ -2335,8 +2351,9 @@ function FormRendererContent({
         const fieldError = engineError || requiredError;
 
         return (
-          <View
+          <HighlightableField
             key={field.key || dataName}
+            name={dataName}
             ref={
               dataName && typeof registerFieldContainer === 'function'
                 ? (node) => registerFieldContainer(dataName, node)
@@ -2370,7 +2387,7 @@ function FormRendererContent({
                 applyValue(dataName, val);
               }}
             />
-          </View>
+          </HighlightableField>
         );
       });
     },
@@ -2577,15 +2594,23 @@ function FormRendererContent({
 
   const handlePrimaryAction = useSaveAction ? handleFormSave : handleFormSubmit;
 
+  const buildingPlanMetadata = useMemo(() => getBuildingPlanMetadata(finalSchema), [finalSchema]);
   const getRepeatableEntryTitle = useCallback(
-    (field, instance, index) => {
+    (field, instance, index, repeatableKey) => {
+      // BuildingPlan rows carry their own name: floor and room names, wall labels.
+      const planTitle = buildingPlanRowTitle({
+        metadata: buildingPlanMetadata,
+        repeatableKey: repeatableKey || field?.key || field?.data_name,
+        row: instance,
+      });
+      if (planTitle) return planTitle;
       const descriptor = titleDatasets.byRepeatableKey.get(field?.key || field?.data_name);
       return (
         resolveDatasetRowTitle(descriptor, instance?.values || {}) ||
         `${field?.label || 'Entry'} ${index + 1}`
       );
     },
-    [titleDatasets]
+    [buildingPlanMetadata, titleDatasets]
   );
 
   const handleRepeatableSave = useCallback(
@@ -2744,9 +2769,13 @@ function FormRendererContent({
         instanceId,
         fieldName: screen.field?.data_name,
         instanceIndex: index,
-        entryTitle:
-          getRepeatableEntryTitle(screen.field, instance, Math.max(index, 0)) +
-          (buildingPlanRemoval?.warning ? '\n\n' + buildingPlanRemoval.warning : ''),
+        entryTitle: getRepeatableEntryTitle(
+          screen.field,
+          instance,
+          Math.max(index, 0),
+          screen.repeatableKey
+        ),
+        warning: buildingPlanRemoval?.warning || null,
       });
     },
     [getRepeatableEntryTitle, buildingPlanDerivedCommands, buildingPlanLocale]
@@ -2990,6 +3019,7 @@ function FormRendererContent({
       <RepeatableRemoveDialog
         visible={Boolean(pendingRepeatableRemoval)}
         entryTitle={pendingRepeatableRemoval?.entryTitle || null}
+        warning={pendingRepeatableRemoval?.warning || null}
         onCancel={dismissRepeatableRemoval}
         onConfirm={confirmRepeatableRemoval}
       />
@@ -3009,40 +3039,42 @@ function FormRendererContent({
         <ImageResolverProvider resolver={imageResolver}>
           <MediaPickerProvider picker={mediaPicker}>
             <FieldRegistryProvider registry={registry} renderers={renderers}>
-              <FormRendererInner
-                showHeader={showHeader}
-                activeRepeatableScreen={activeRepeatableScreen}
-                formName={formName}
-                interactionMode={interactionMode}
-                requestCancel={typeof onRequestClose === 'function' ? requestCancel : undefined}
-                handlePrimaryAction={hasPrimaryAction ? handlePrimaryAction : undefined}
-                enterEditMode={enterEditMode}
-                canPrimaryAction={canPrimaryAction}
-                primaryActionMode={primaryActionMode}
-                primaryActionLabel={resolvedPrimaryActionLabel}
-                headerAccessory={headerAccessory}
-                showPrimaryActionsInViewMode={showPrimaryActionsInViewMode}
-                canOpenNavigationSheet={rootNavigationPanelAvailable}
-                navigationSections={sectionTree}
-                navigationIssues={showRootValidationList ? rootNavigationIssues : []}
-                navigationValidationEnabled={submitCount > 0}
-                onNavigateToSection={navigateToRootSection}
-                onSelectValidationIssue={navigateToRootValidationIssue}
-                activeNavigationSectionId={activeDrilldownSectionId}
-                renderRepeatableScreens={renderRepeatableScreens}
-                renderMainFormContent={renderMainFormContent}
-                // Drilldown state props
-                isRootPage={isRootPage}
-                isNestedDrilldownPage={isNestedDrilldownPage}
-                isRepeatableFirstPage={isRepeatableFirstPage}
-                activeDrilldownSectionInfo={activeDrilldownSectionInfo}
-                popDrilldownLevel={popDrilldownLevel}
-              />
-              <OperationAlertDialog
-                visible={Boolean(activeAlert)}
-                alert={activeAlert}
-                onClose={closeAlert}
-              />
+              <FieldHighlightProvider value={rootHighlight}>
+                <FormRendererInner
+                  showHeader={showHeader}
+                  activeRepeatableScreen={activeRepeatableScreen}
+                  formName={formName}
+                  interactionMode={interactionMode}
+                  requestCancel={typeof onRequestClose === 'function' ? requestCancel : undefined}
+                  handlePrimaryAction={hasPrimaryAction ? handlePrimaryAction : undefined}
+                  enterEditMode={enterEditMode}
+                  canPrimaryAction={canPrimaryAction}
+                  primaryActionMode={primaryActionMode}
+                  primaryActionLabel={resolvedPrimaryActionLabel}
+                  headerAccessory={headerAccessory}
+                  showPrimaryActionsInViewMode={showPrimaryActionsInViewMode}
+                  canOpenNavigationSheet={rootNavigationPanelAvailable}
+                  navigationSections={sectionTree}
+                  navigationIssues={showRootValidationList ? rootNavigationIssues : []}
+                  navigationValidationEnabled={submitCount > 0}
+                  onNavigateToSection={navigateToRootSection}
+                  onSelectValidationIssue={navigateToRootValidationIssue}
+                  activeNavigationSectionId={activeDrilldownSectionId}
+                  renderRepeatableScreens={renderRepeatableScreens}
+                  renderMainFormContent={renderMainFormContent}
+                  // Drilldown state props
+                  isRootPage={isRootPage}
+                  isNestedDrilldownPage={isNestedDrilldownPage}
+                  isRepeatableFirstPage={isRepeatableFirstPage}
+                  activeDrilldownSectionInfo={activeDrilldownSectionInfo}
+                  popDrilldownLevel={popDrilldownLevel}
+                />
+                <OperationAlertDialog
+                  visible={Boolean(activeAlert)}
+                  alert={activeAlert}
+                  onClose={closeAlert}
+                />
+              </FieldHighlightProvider>
             </FieldRegistryProvider>
           </MediaPickerProvider>
         </ImageResolverProvider>
@@ -3086,6 +3118,7 @@ function FormRendererInner({
   const { theme } = useTheme();
   const isReadOnly = interactionMode === 'readonly';
   const [navigationSheetVisible, setNavigationSheetVisible] = useState(false);
+  const sheet = useNavigationSheetActions(setNavigationSheetVisible);
 
   // Compute header actions based on drilldown state (matching web logic)
   const headerActions = useMemo(() => {
@@ -3163,7 +3196,7 @@ function FormRendererInner({
           secondaryRightAction={headerActions.secondaryRightAction}
           canSubmit={canPrimaryAction}
           showPrimaryActionsInViewMode={showPrimaryActionsInViewMode}
-          onTitlePress={canOpenNavigationSheet ? () => setNavigationSheetVisible(true) : undefined}
+          onTitlePress={canOpenNavigationSheet ? sheet.open : undefined}
           issueCount={Array.isArray(navigationIssues) ? navigationIssues.length : 0}
         />
       )}
@@ -3178,17 +3211,40 @@ function FormRendererInner({
         issues={navigationIssues}
         validationEnabled={navigationValidationEnabled}
         activeSectionId={activeNavigationSectionId}
-        onClose={() => setNavigationSheetVisible(false)}
-        onSelectSection={(sectionId) => {
-          setNavigationSheetVisible(false);
-          onNavigateToSection?.(sectionId);
-        }}
-        onSelectIssue={(issue) => {
-          setNavigationSheetVisible(false);
-          onSelectValidationIssue?.(issue);
-        }}
+        onClose={sheet.close}
+        onClosed={sheet.runPending}
+        onSelectSection={(sectionId) => sheet.closeThen(() => onNavigateToSection?.(sectionId))}
+        onSelectIssue={(issue) => sheet.closeThen(() => onSelectValidationIssue?.(issue))}
       />
     </View>
+  );
+}
+
+/**
+ * Opening and closing the navigation sheet. It opens once the keyboard has closed, and a section
+ * or issue picked in it is navigated to after the sheet has gone: focusing a field while the
+ * sheet still had the window's focus left the field under the keyboard.
+ */
+function useNavigationSheetActions(setVisible) {
+  const pending = useRef(null);
+  return useMemo(
+    () => ({
+      open: () => afterKeyboardCloses(() => setVisible(true)),
+      close: () => {
+        pending.current = null;
+        setVisible(false);
+      },
+      closeThen: (action) => {
+        pending.current = action;
+        setVisible(false);
+      },
+      runPending: () => {
+        const action = pending.current;
+        pending.current = null;
+        action?.();
+      },
+    }),
+    [setVisible]
   );
 }
 
@@ -3200,6 +3256,7 @@ function FormNavigationSheet({
   validationEnabled = false,
   activeSectionId = null,
   onClose,
+  onClosed,
   onSelectSection,
   onSelectIssue,
 }) {
@@ -3218,7 +3275,7 @@ function FormNavigationSheet({
       return;
     }
 
-    if (!hasSections && (validationEnabled || hasIssues)) {
+    if (!hasSections) {
       setActiveTab('issues');
       return;
     }
@@ -3231,338 +3288,331 @@ function FormNavigationSheet({
   const validationCount = hasIssues ? issues.length : 0;
 
   return (
-    <Modal
+    <BottomSheet
       visible={visible}
-      transparent
-      animationType="slide"
       onRequestClose={onClose}
-      statusBarTranslucent
+      onClosed={onClosed}
+      style={{
+        backgroundColor: theme.color.background,
+        borderTopLeftRadius: theme.borderRadius.lg ?? 16,
+        borderTopRightRadius: theme.borderRadius.lg ?? 16,
+        borderWidth: 1,
+        borderColor: theme.color.border,
+        borderBottomWidth: 0,
+        maxHeight: '72%',
+        overflow: 'hidden',
+      }}
     >
-      <Pressable
+      <View
         style={{
-          flex: 1,
-          backgroundColor: 'rgba(0, 0, 0, 0.35)',
-          justifyContent: 'flex-end',
+          alignItems: 'center',
+          paddingTop: 10,
+          paddingBottom: 6,
         }}
-        onPress={onClose}
+      >
+        <View
+          style={{
+            width: 44,
+            height: 4,
+            borderRadius: 999,
+            backgroundColor: theme.color.border,
+          }}
+        />
+      </View>
+      <View
+        style={{
+          paddingHorizontal: 16,
+          paddingBottom: 12,
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          borderBottomWidth: 1,
+          borderBottomColor: theme.color.border,
+        }}
+      >
+        <Text
+          style={{
+            color: theme.color.foreground,
+            fontWeight: theme.fontWeight.bold,
+            fontSize: theme.fontSize.lg,
+            flex: 1,
+            marginRight: 12,
+          }}
+          numberOfLines={1}
+        >
+          {title || 'Form navigation'}
+        </Text>
+        <Pressable
+          onPress={onClose}
+          style={({ pressed }) => ({
+            paddingVertical: 8,
+            paddingHorizontal: 12,
+            borderRadius: 999,
+            backgroundColor: pressed ? theme.color.cancelHoverBg : theme.color.cancelBg,
+          })}
+        >
+          <Text style={{ color: theme.color.cancelFg, fontWeight: '600' }}>Done</Text>
+        </Pressable>
+      </View>
+      <View
+        style={{
+          padding: 12,
+          flexDirection: 'row',
+          gap: 8,
+          borderBottomWidth: 1,
+          borderBottomColor: theme.color.border,
+        }}
       >
         <Pressable
-          onPress={(event) => event.stopPropagation()}
-          style={{
-            backgroundColor: theme.color.background,
-            borderTopLeftRadius: theme.borderRadius.lg ?? 16,
-            borderTopRightRadius: theme.borderRadius.lg ?? 16,
+          onPress={() => setActiveTab('sections')}
+          // Disabled without sections, like Issues before validation (review of 2026-11-17).
+          disabled={!hasSections}
+          accessibilityState={{ disabled: !hasSections }}
+          style={({ pressed }) => ({
+            opacity: hasSections ? 1 : 0.45,
+            flex: 1,
+            paddingVertical: 10,
+            paddingHorizontal: 12,
+            borderRadius: 999,
             borderWidth: 1,
-            borderColor: theme.color.border,
-            borderBottomWidth: 0,
-            maxHeight: '72%',
-            overflow: 'hidden',
-          }}
+            borderColor:
+              activeTab === 'sections' ? theme.color.buttonBorder : theme.color.border,
+            backgroundColor:
+              activeTab === 'sections'
+                ? theme.color.buttonBg
+                : pressed
+                  ? theme.color.cancelHoverBg
+                  : theme.color.section,
+          })}
         >
-          <View
+          <Text
             style={{
-              alignItems: 'center',
-              paddingTop: 10,
-              paddingBottom: 6,
+              color: activeTab === 'sections' ? theme.color.buttonFg : theme.color.foreground,
+              textAlign: 'center',
+              fontWeight: '600',
             }}
           >
-            <View
-              style={{
-                width: 44,
-                height: 4,
-                borderRadius: 999,
-                backgroundColor: theme.color.border,
-              }}
-            />
-          </View>
-          <View
-            style={{
-              paddingHorizontal: 16,
-              paddingBottom: 12,
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              borderBottomWidth: 1,
-              borderBottomColor: theme.color.border,
-            }}
-          >
-            <Text
-              style={{
-                color: theme.color.foreground,
-                fontWeight: theme.fontWeight.bold,
-                fontSize: theme.fontSize.lg,
-                flex: 1,
-                marginRight: 12,
-              }}
-              numberOfLines={1}
-            >
-              {title || 'Form navigation'}
-            </Text>
-            <Pressable
-              onPress={onClose}
-              style={({ pressed }) => ({
-                paddingVertical: 8,
-                paddingHorizontal: 12,
-                borderRadius: 999,
-                backgroundColor: pressed ? theme.color.cancelHoverBg : theme.color.cancelBg,
-              })}
-            >
-              <Text style={{ color: theme.color.cancelFg, fontWeight: '600' }}>Done</Text>
-            </Pressable>
-          </View>
-          <View
-            style={{
-              padding: 12,
-              flexDirection: 'row',
-              gap: 8,
-              borderBottomWidth: 1,
-              borderBottomColor: theme.color.border,
-            }}
-          >
-            <Pressable
-              onPress={() => setActiveTab('sections')}
-              style={({ pressed }) => ({
-                flex: 1,
-                paddingVertical: 10,
-                paddingHorizontal: 12,
-                borderRadius: 999,
-                borderWidth: 1,
-                borderColor:
-                  activeTab === 'sections' ? theme.color.buttonBorder : theme.color.border,
-                backgroundColor:
-                  activeTab === 'sections'
-                    ? theme.color.buttonBg
-                    : pressed
-                      ? theme.color.cancelHoverBg
-                      : theme.color.section,
-                opacity: hasSections ? 1 : 0.9,
-              })}
-            >
-              <Text
-                style={{
-                  color: activeTab === 'sections' ? theme.color.buttonFg : theme.color.foreground,
-                  textAlign: 'center',
-                  fontWeight: '600',
-                }}
-              >
-                Sections
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={() => setActiveTab('issues')}
-              style={({ pressed }) => ({
-                flex: 1,
-                paddingVertical: 10,
-                paddingHorizontal: 12,
-                borderRadius: 999,
-                borderWidth: 1,
-                borderColor: activeTab === 'issues' ? theme.color.buttonBorder : theme.color.border,
-                backgroundColor:
-                  activeTab === 'issues'
-                    ? theme.color.buttonBg
-                    : pressed
-                      ? theme.color.cancelHoverBg
-                      : theme.color.section,
-              })}
-            >
-              <Text
-                style={{
-                  color: activeTab === 'issues' ? theme.color.buttonFg : theme.color.foreground,
-                  textAlign: 'center',
-                  fontWeight: '600',
-                }}
-              >
-                {`Issues${validationCount > 0 ? ` (${validationCount})` : ''}`}
-              </Text>
-            </Pressable>
-          </View>
-          <ScrollView
-            contentContainerStyle={{
-              padding: 16,
-              paddingBottom: 28,
-              gap: 10,
-            }}
-            keyboardShouldPersistTaps="handled"
-          >
-            {recoveryError ? (
-              <Text accessibilityRole="alert" style={{ color: theme.color.error }}>
-                {recoveryError}
-              </Text>
-            ) : null}
-            {activeTab === 'issues' ? (
-              validationEnabled ? (
-                hasIssues ? (
-                  <View>
-                    {issues.slice(issuePage.offset, issuePage.end).map((issue) => (
-                      <Pressable
-                        key={issue.id}
-                        disabled={resolving || (issue.hidden && !issue.resolve)}
-                        onPress={async () => {
-                          if (!issue.hidden) {
-                            onSelectIssue?.(issue);
-                            return;
-                          }
-                          setResolving(true);
-                          setRecoveryError(null);
-                          try {
-                            await issue.resolve(issue.issue);
-                          } catch (error) {
-                            setRecoveryError(error.message || 'The value could not be resolved.');
-                          } finally {
-                            setResolving(false);
-                          }
-                        }}
-                        style={({ pressed }) => ({
-                          borderWidth: 1,
-                          borderColor: theme.color.border,
-                          borderRadius: theme.borderRadius.md ?? 10,
-                          padding: 14,
-                          backgroundColor: pressed
-                            ? theme.color.cancelHoverBg
-                            : theme.color.section,
-                        })}
-                      >
-                        <Text
-                          style={{
-                            color: theme.color.foreground,
-                            fontWeight: '600',
-                            marginBottom: 4,
-                          }}
-                        >
-                          {issue.label}
-                        </Text>
-                        <Text
-                          style={{
-                            color: theme.color.error,
-                            marginBottom: issue.sectionLabel ? 6 : 0,
-                          }}
-                        >
-                          {issue.message}
-                        </Text>
-                        {issue.hidden ? (
-                          <Text style={{ color: theme.color.description }}>
-                            This value is hidden. Make the field visible to correct it, or ask the
-                            application to resolve it.
-                            {issue.resolve ? ' Resolve hidden value.' : ''}
-                          </Text>
-                        ) : null}
-                        {issue.sectionLabel ? (
-                          <Text
-                            style={{
-                              color: theme.color.description,
-                              fontSize: theme.fontSize.sm,
-                            }}
-                          >
-                            {issue.sectionLabel}
-                          </Text>
-                        ) : null}
-                      </Pressable>
-                    ))}
-                    {issuePage.hasPages ? (
-                      <View
-                        style={{
-                          flexDirection: 'row',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          gap: 8,
-                          paddingTop: 10,
-                        }}
-                      >
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel="Previous"
-                          accessibilityState={{
-                            disabled: !issuePage.hasPrevious,
-                          }}
-                          disabled={!issuePage.hasPrevious}
-                          onPress={() => setIssueOffset(issuePage.offset - VALIDATION_PAGE_SIZE)}
-                          style={({ pressed }) => ({
-                            width: 44,
-                            height: 44,
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            borderWidth: 1,
-                            borderColor: theme.color.border,
-                            borderRadius: theme.borderRadius.md,
-                            backgroundColor: pressed
-                              ? theme.color.cancelHoverBg
-                              : theme.color.section,
-                            opacity: issuePage.hasPrevious ? 1 : 0.4,
-                          })}
-                        >
-                          <Text
-                            style={{
-                              color: theme.color.foreground,
-                              fontSize: 22,
-                            }}
-                          >
-                            ‹
-                          </Text>
-                        </Pressable>
-                        <Text
-                          accessibilityLiveRegion="polite"
-                          style={{
-                            color: theme.color.foreground,
-                            fontSize: theme.fontSize.sm,
-                            flexShrink: 1,
-                            textAlign: 'center',
-                          }}
-                        >
-                          {issuePage.offset + 1}–{issuePage.end} of {issues.length}
-                        </Text>
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel="Next"
-                          accessibilityState={{ disabled: !issuePage.hasNext }}
-                          disabled={!issuePage.hasNext}
-                          onPress={() => setIssueOffset(issuePage.offset + VALIDATION_PAGE_SIZE)}
-                          style={({ pressed }) => ({
-                            width: 44,
-                            height: 44,
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            borderWidth: 1,
-                            borderColor: theme.color.border,
-                            borderRadius: theme.borderRadius.md,
-                            backgroundColor: pressed
-                              ? theme.color.cancelHoverBg
-                              : theme.color.section,
-                            opacity: issuePage.hasNext ? 1 : 0.4,
-                          })}
-                        >
-                          <Text
-                            style={{
-                              color: theme.color.foreground,
-                              fontSize: 22,
-                            }}
-                          >
-                            ›
-                          </Text>
-                        </Pressable>
-                      </View>
-                    ) : null}
-                  </View>
-                ) : (
-                  <Text style={{ color: theme.color.description }}>No validation issues.</Text>
-                )
-              ) : (
-                <Text style={{ color: theme.color.description }}>
-                  Submit or validate the form to view validation issues.
-                </Text>
-              )
-            ) : hasSections ? (
-              <NavigationSectionTree
-                sections={sections}
-                activeSectionId={activeSectionId}
-                onSelectSection={onSelectSection}
-              />
-            ) : (
-              <Text style={{ color: theme.color.description }}>This form has no sections.</Text>
-            )}
-          </ScrollView>
+            Sections
+          </Text>
         </Pressable>
-      </Pressable>
-    </Modal>
+        <Pressable
+          onPress={() => setActiveTab('issues')}
+          // Until the form has been validated there is nothing to list (as on web, where the
+          // Validation tab is disabled); tapping it also bounced back to Sections.
+          disabled={!validationEnabled && !hasIssues}
+          accessibilityState={{ disabled: !validationEnabled && !hasIssues }}
+          style={({ pressed }) => ({
+            opacity: !validationEnabled && !hasIssues ? 0.45 : 1,
+            flex: 1,
+            paddingVertical: 10,
+            paddingHorizontal: 12,
+            borderRadius: 999,
+            borderWidth: 1,
+            borderColor: activeTab === 'issues' ? theme.color.buttonBorder : theme.color.border,
+            backgroundColor:
+              activeTab === 'issues'
+                ? theme.color.buttonBg
+                : pressed
+                  ? theme.color.cancelHoverBg
+                  : theme.color.section,
+          })}
+        >
+          <Text
+            style={{
+              color: activeTab === 'issues' ? theme.color.buttonFg : theme.color.foreground,
+              textAlign: 'center',
+              fontWeight: '600',
+            }}
+          >
+            {`Issues${validationCount > 0 ? ` (${validationCount})` : ''}`}
+          </Text>
+        </Pressable>
+      </View>
+      <ScrollView
+        contentContainerStyle={{
+          padding: 16,
+          paddingBottom: 28,
+          gap: 10,
+        }}
+        keyboardShouldPersistTaps="handled"
+      >
+        {recoveryError ? (
+          <Text accessibilityRole="alert" style={{ color: theme.color.error }}>
+            {recoveryError}
+          </Text>
+        ) : null}
+        {activeTab === 'issues' ? (
+          validationEnabled ? (
+            hasIssues ? (
+              <View style={{ gap: 8 }}>
+                {issues.slice(issuePage.offset, issuePage.end).map((issue) => (
+                  <Pressable
+                    key={issue.id}
+                    disabled={resolving || (issue.hidden && !issue.resolve)}
+                    onPress={async () => {
+                      if (!issue.hidden) {
+                        onSelectIssue?.(issue);
+                        return;
+                      }
+                      setResolving(true);
+                      setRecoveryError(null);
+                      try {
+                        await issue.resolve(issue.issue);
+                      } catch (error) {
+                        setRecoveryError(error.message || 'The value could not be resolved.');
+                      } finally {
+                        setResolving(false);
+                      }
+                    }}
+                    style={({ pressed }) => ({
+                      borderWidth: 1,
+                      borderColor: theme.color.border,
+                      borderRadius: theme.borderRadius.md ?? 10,
+                      padding: 14,
+                      backgroundColor: pressed
+                        ? theme.color.cancelHoverBg
+                        : theme.color.section,
+                    })}
+                  >
+                    <Text
+                      style={{
+                        color: theme.color.foreground,
+                        fontWeight: '600',
+                        marginBottom: 4,
+                      }}
+                    >
+                      {issue.label}
+                    </Text>
+                    <Text
+                      style={{
+                        color: theme.color.error,
+                        marginBottom: issue.sectionLabel ? 6 : 0,
+                      }}
+                    >
+                      {issue.message}
+                    </Text>
+                    {issue.hidden ? (
+                      <Text style={{ color: theme.color.description }}>
+                        This value is hidden. Make the field visible to correct it, or ask the
+                        application to resolve it.
+                        {issue.resolve ? ' Resolve hidden value.' : ''}
+                      </Text>
+                    ) : null}
+                    {issue.sectionLabel ? (
+                      <Text
+                        style={{
+                          color: theme.color.description,
+                          fontSize: theme.fontSize.sm,
+                        }}
+                      >
+                        {issue.sectionLabel}
+                      </Text>
+                    ) : null}
+                  </Pressable>
+                ))}
+                {issuePage.hasPages ? (
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                      paddingTop: 10,
+                    }}
+                  >
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Previous"
+                      accessibilityState={{
+                        disabled: !issuePage.hasPrevious,
+                      }}
+                      disabled={!issuePage.hasPrevious}
+                      onPress={() => setIssueOffset(issuePage.offset - VALIDATION_PAGE_SIZE)}
+                      style={({ pressed }) => ({
+                        width: 44,
+                        height: 44,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        borderWidth: 1,
+                        borderColor: theme.color.border,
+                        borderRadius: theme.borderRadius.md,
+                        backgroundColor: pressed
+                          ? theme.color.cancelHoverBg
+                          : theme.color.section,
+                        opacity: issuePage.hasPrevious ? 1 : 0.4,
+                      })}
+                    >
+                      <Text
+                        style={{
+                          color: theme.color.foreground,
+                          fontSize: 22,
+                        }}
+                      >
+                        ‹
+                      </Text>
+                    </Pressable>
+                    <Text
+                      accessibilityLiveRegion="polite"
+                      style={{
+                        color: theme.color.foreground,
+                        fontSize: theme.fontSize.sm,
+                        flexShrink: 1,
+                        textAlign: 'center',
+                      }}
+                    >
+                      {issuePage.offset + 1}–{issuePage.end} of {issues.length}
+                    </Text>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Next"
+                      accessibilityState={{ disabled: !issuePage.hasNext }}
+                      disabled={!issuePage.hasNext}
+                      onPress={() => setIssueOffset(issuePage.offset + VALIDATION_PAGE_SIZE)}
+                      style={({ pressed }) => ({
+                        width: 44,
+                        height: 44,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        borderWidth: 1,
+                        borderColor: theme.color.border,
+                        borderRadius: theme.borderRadius.md,
+                        backgroundColor: pressed
+                          ? theme.color.cancelHoverBg
+                          : theme.color.section,
+                        opacity: issuePage.hasNext ? 1 : 0.4,
+                      })}
+                    >
+                      <Text
+                        style={{
+                          color: theme.color.foreground,
+                          fontSize: 22,
+                        }}
+                      >
+                        ›
+                      </Text>
+                    </Pressable>
+                  </View>
+                ) : null}
+              </View>
+            ) : (
+              <Text style={{ color: theme.color.description }}>No validation issues.</Text>
+            )
+          ) : (
+            <Text style={{ color: theme.color.description }}>
+              Submit or validate the form to view validation issues.
+            </Text>
+          )
+        ) : hasSections ? (
+          <NavigationSectionTree
+            sections={sections}
+            activeSectionId={activeSectionId}
+            onSelectSection={onSelectSection}
+          />
+        ) : (
+          <Text style={{ color: theme.color.description }}>This form has no sections.</Text>
+        )}
+      </ScrollView>
+    </BottomSheet>
   );
 }
 
@@ -3748,75 +3798,144 @@ function RepeatableListScreen({
         contentContainerStyle={{ paddingHorizontal: 16 }}
         style={{ backgroundColor: theme.color.background }}
       >
-        <View style={{ marginBottom: 16 }}>
-          {description ? (
-            <Text style={{ color: theme.color.description, marginBottom: 4 }}>{description}</Text>
-          ) : null}
-          <Text style={{ color: theme.color.description }}>
-            {instances.length} item{instances.length === 1 ? '' : 's'}
-          </Text>
-        </View>
+        <Text style={{ color: theme.color.description, marginBottom: 12 }}>
+          {[`${instances.length} item${instances.length === 1 ? '' : 's'}`, description]
+            .filter(Boolean)
+            .join(' · ')}
+        </Text>
+        {/* Separate keys: Android kept the dashed border when this view was reused for the
+            list after the first entry was saved. */}
         {instances.length === 0 ? (
-          <Text style={{ color: theme.color.description }}>No entries yet.</Text>
-        ) : (
-          instances.map((instance, index) => (
-            <View
-              key={instance.id}
-              style={{
-                borderWidth: 1,
-                borderColor: theme.color.border,
-                borderRadius: 14,
-                padding: 14,
-                marginBottom: 12,
-                backgroundColor: theme.color.section,
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-              }}
-            >
-              <Text
-                style={{
-                  fontWeight: '600',
-                  color: theme.color.foreground,
-                  flex: 1,
-                  marginRight: 12,
-                }}
-                numberOfLines={1}
-              >
-                {getEntryTitle(screen.field, instance, index)}
-              </Text>
-              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <View
+            key="empty"
+            style={{
+              alignItems: 'center',
+              gap: 6,
+              paddingVertical: 24,
+              paddingHorizontal: 16,
+              borderWidth: 1.5,
+              borderStyle: 'dashed',
+              borderColor: theme.color.borderStrong || theme.color.inputBorder,
+              borderRadius: theme.borderRadius.lg,
+            }}
+          >
+            <List size={22} color={theme.color.description} strokeWidth={2} />
+            <Text style={{ color: theme.color.foreground, fontWeight: theme.fontWeight.semibold }}>
+              No entries yet
+            </Text>
+            {!readOnly ? (
+              <>
+                <Text style={{ color: theme.color.description, fontSize: theme.fontSize.sm }}>
+                  Each entry you add appears here.
+                </Text>
+                {/* Secondary: the header keeps the primary Add. */}
                 <Pressable
-                  onPress={() => onEdit(instance.id)}
+                  onPress={onAdd}
+                  accessibilityRole="button"
                   style={({ pressed }) => ({
-                    flexDirection: 'row',
+                    alignSelf: 'stretch',
+                    marginTop: 8,
+                    minHeight: theme.control?.height ?? 48,
                     alignItems: 'center',
-                    paddingVertical: 6,
-                    paddingHorizontal: 12,
-                    borderRadius: 999,
-                    backgroundColor: pressed ? theme.color.cancelHoverBg : theme.color.cancelBg,
-                    marginRight: 8,
+                    justifyContent: 'center',
+                    borderWidth: 1,
+                    borderColor: theme.color.borderStrong || theme.color.inputBorder,
+                    borderRadius: theme.borderRadius.md,
+                    backgroundColor: pressed ? theme.color.fillPress : theme.color.inputBg,
                   })}
                 >
-                  <Text style={{ color: theme.color.cancelFg, marginRight: 4 }}>View</Text>
-                  <ChevronRight size={14} color={theme.color.cancelFg} strokeWidth={2} />
+                  <Text
+                    style={{
+                      color: theme.color.foreground,
+                      fontSize: theme.fontSize.md,
+                      fontWeight: theme.fontWeight.semibold,
+                    }}
+                  >
+                    + Add the first entry
+                  </Text>
                 </Pressable>
-                {!readOnly && (
+              </>
+            ) : null}
+          </View>
+        ) : (
+          // One list: each row opens its entry; the trash button removes it after confirmation.
+          // Named after its section, so assistive technology announces which list this is.
+          <View
+            key="entries"
+            accessibilityRole="list"
+            accessibilityLabel={label}
+            style={{
+              borderWidth: 1,
+              borderStyle: 'solid',
+              borderColor: theme.color.border,
+              borderRadius: theme.borderRadius.lg,
+              overflow: 'hidden',
+              backgroundColor: theme.color.background,
+            }}
+          >
+            {instances.map((instance, index) => {
+              const title = getEntryTitle(screen.field, instance, index, screen.repeatableKey);
+              return (
+                <View
+                  key={instance.id}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    borderTopWidth: index === 0 ? 0 : 1,
+                    borderTopColor: theme.color.border,
+                  }}
+                >
                   <Pressable
-                    onPress={() => onRemove(instance.id)}
+                    onPress={() => onEdit(instance.id)}
+                    accessibilityRole="button"
+                    accessibilityLabel={title}
                     style={({ pressed }) => ({
-                      paddingVertical: 6,
-                      paddingHorizontal: 12,
-                      borderRadius: 999,
-                      backgroundColor: pressed ? '#fce8e8' : '#fdecec',
+                      flex: 1,
+                      minHeight: 56,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 8,
+                      paddingLeft: 14,
+                      paddingRight: readOnly ? 12 : 4,
+                      backgroundColor: pressed ? theme.color.fillPress : 'transparent',
                     })}
                   >
-                    <Text style={{ color: theme.color.error }}>Remove</Text>
+                    <Text
+                      style={{
+                        flex: 1,
+                        fontWeight: theme.fontWeight.semibold,
+                        color: theme.color.foreground,
+                      }}
+                      numberOfLines={2}
+                    >
+                      {title}
+                    </Text>
+                    <ChevronRight size={18} color={theme.color.description} strokeWidth={2} />
                   </Pressable>
-                )}
-              </View>
-            </View>
-          ))
+                  {!readOnly && (
+                    <Pressable
+                      onPress={() => onRemove(instance.id)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Remove ${title}`}
+                      style={({ pressed }) => ({
+                        width: 44,
+                        height: 44,
+                        marginRight: 6,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        borderRadius: theme.borderRadius.md,
+                        backgroundColor: pressed
+                          ? theme.color.errorSoft || theme.color.cancelHoverBg
+                          : 'transparent',
+                      })}
+                    >
+                      <Trash2 size={18} color={theme.color.error} strokeWidth={2} />
+                    </Pressable>
+                  )}
+                </View>
+              );
+            })}
+          </View>
         )}
       </FormScrollView>
     </View>
@@ -3850,6 +3969,7 @@ function RepeatableEditorScreen({
   const enterEntryEditMode = useCallback(() => {
     if (!parentReadOnly) setEntryMode('edit');
   }, [parentReadOnly]);
+  const [editorHighlight, highlightEditorField] = useFieldHighlightState();
   const editorScroll = useKeyboardAwareScroll({
     scrollOffset: keyboardScrollOffset,
     toolbar: keyboardToolbar,
@@ -4137,6 +4257,7 @@ function RepeatableEditorScreen({
   );
   const [activeDrilldownPath, setActiveDrilldownPath] = useState([]);
   const [navigationSheetVisible, setNavigationSheetVisible] = useState(false);
+  const navigationSheet = useNavigationSheetActions(setNavigationSheetVisible);
   const activeDrilldownSectionId =
     activeDrilldownPath.length > 0 ? activeDrilldownPath[activeDrilldownPath.length - 1] : null;
   const activeDrilldownSectionInfo = activeDrilldownSectionId
@@ -4227,18 +4348,14 @@ function RepeatableEditorScreen({
       }
       const input = fieldInputRefs.current.get(fieldName) || null;
       const container = fieldContainerRefs.current.get(fieldName) || null;
-      const target = input || container;
-      if (!target) {
+      if (!input && !container) {
         return;
       }
-      editorScroll.scrollToTarget(target);
-      if (typeof input?.focus === 'function') {
-        requestAnimationFrame(() => {
-          input.focus();
-        });
-      }
+      editorScroll.focusField({ input, container });
+      // Nothing to focus: the field is pointed out instead.
+      if (typeof input?.focus !== 'function') highlightEditorField(fieldName);
     },
-    [editorScroll]
+    [editorScroll, highlightEditorField]
   );
 
   const pushEditorDrilldownSection = useCallback(
@@ -4545,58 +4662,62 @@ function RepeatableEditorScreen({
         leftAction={leftAction}
         rightAction={rightAction}
         showPrimaryActionsInViewMode={false}
-        onTitlePress={canOpenNavigationSheet ? () => setNavigationSheetVisible(true) : undefined}
+        onTitlePress={canOpenNavigationSheet ? navigationSheet.open : undefined}
+        issueCount={showEntryValidationList ? entryNavigationIssues.length : 0}
       />
-      <KeyboardFormScrollView
-        keyboard={editorScroll}
-        contentContainerStyle={{ padding: 16 }}
-        style={{ backgroundColor: theme.color.background }}
-      >
-        {screen.buildingPlan &&
-          ['floors', 'rooms'].includes(
-            screen.buildingPlan.editor.resolveRow(screen.buildingPlan.path).node.nodeKey
-          ) && (
-            <BuildingPlanCanvas
-              onMessageBox={requestMessageBox}
-              context={screen.buildingPlan}
-              readOnly={readOnly}
-              onFocusRow={(indexPath) => {
-                const record = screen.buildingPlan.editor.getRecord();
-                let row = record;
-                const path = indexPath.map((part) => {
-                  row = row.repeatable[part.key][part.index];
-                  return { key: part.key, id: row.id };
-                });
-                const local = path.slice(screen.buildingPlan.path.length);
-                if (!local.length) return;
-                const target = local.at(-1);
-                const info = controller.repeatableMetadata.byPreferredKey?.get(target.key);
-                // Opened for a validation issue: the nested row focuses the issue's field.
-                const { focusPath, focusIssue } = screen.buildingPlan;
-                const forIssue =
-                  focusIssue && JSON.stringify(indexPath) === JSON.stringify(focusPath);
-                if (info)
-                  screen.openBuildingPlanRow?.({
-                    field: info.field,
-                    controller,
-                    parentPath: local.slice(0, -1),
-                    repeatableKey: target.key,
-                    repInfo: info,
-                    instanceId: target.id,
-                    mode: 'edit',
-                    draft: row,
-                    ...(forIssue ? { validationFocus: focusIssue } : {}),
+      <FieldHighlightProvider value={editorHighlight}>
+        <KeyboardFormScrollView
+          keyboard={editorScroll}
+          contentContainerStyle={{ padding: 16 }}
+          style={{ backgroundColor: theme.color.background }}
+        >
+          {screen.buildingPlan &&
+            ['floors', 'rooms'].includes(
+              screen.buildingPlan.editor.resolveRow(screen.buildingPlan.path).node.nodeKey
+            ) && (
+              <BuildingPlanCanvas
+                onMessageBox={requestMessageBox}
+                context={screen.buildingPlan}
+                readOnly={readOnly}
+                onFocusRow={(indexPath) => {
+                  const record = screen.buildingPlan.editor.getRecord();
+                  let row = record;
+                  const path = indexPath.map((part) => {
+                    row = row.repeatable[part.key][part.index];
+                    return { key: part.key, id: row.id };
                   });
-              }}
-            />
+                  const local = path.slice(screen.buildingPlan.path.length);
+                  if (!local.length) return;
+                  const target = local.at(-1);
+                  const info = controller.repeatableMetadata.byPreferredKey?.get(target.key);
+                  // Opened for a validation issue: the nested row focuses the issue's field.
+                  const { focusPath, focusIssue } = screen.buildingPlan;
+                  const forIssue =
+                    focusIssue && JSON.stringify(indexPath) === JSON.stringify(focusPath);
+                  if (info)
+                    screen.openBuildingPlanRow?.({
+                      field: info.field,
+                      controller,
+                      parentPath: local.slice(0, -1),
+                      repeatableKey: target.key,
+                      repInfo: info,
+                      instanceId: target.id,
+                      mode: 'edit',
+                      draft: row,
+                      ...(forIssue ? { validationFocus: focusIssue } : {}),
+                    });
+                }}
+              />
+            )}
+          {planIssues.length > 0 && (
+            <Text accessibilityRole="alert" style={{ color: theme.color.error }}>
+              {planIssues.map((issue) => issue.message).join(' ')}
+            </Text>
           )}
-        {planIssues.length > 0 && (
-          <Text accessibilityRole="alert" style={{ color: theme.color.error }}>
-            {planIssues.map((issue) => issue.message).join(' ')}
-          </Text>
-        )}
-        {activeSectionBody || renderElements(screen.repInfo?.field?.elements || [], renderOptions)}
-      </KeyboardFormScrollView>
+          {activeSectionBody ||
+            renderElements(screen.repInfo?.field?.elements || [], renderOptions)}
+        </KeyboardFormScrollView>
+      </FieldHighlightProvider>
       <FormNavigationSheet
         visible={navigationSheetVisible}
         title={screen.field?.label || 'Entry navigation'}
@@ -4604,15 +4725,12 @@ function RepeatableEditorScreen({
         issues={showEntryValidationList ? entryNavigationIssues : []}
         validationEnabled={submitCount > 0}
         activeSectionId={activeDrilldownSectionId}
-        onClose={() => setNavigationSheetVisible(false)}
-        onSelectSection={(sectionId) => {
-          setNavigationSheetVisible(false);
-          navigateToEditorSection(sectionId);
-        }}
-        onSelectIssue={(issue) => {
-          setNavigationSheetVisible(false);
-          navigateToValidationIssue(issue);
-        }}
+        onClose={navigationSheet.close}
+        onClosed={navigationSheet.runPending}
+        onSelectSection={(sectionId) =>
+          navigationSheet.closeThen(() => navigateToEditorSection(sectionId))
+        }
+        onSelectIssue={(issue) => navigationSheet.closeThen(() => navigateToValidationIssue(issue))}
       />
       <OperationAlertDialog
         visible={Boolean(activeAlert)}
@@ -4632,151 +4750,31 @@ function RepeatableEditorScreen({
 }
 
 function RepeatableDiscardDialog({ visible, onKeepEditing, onDiscard }) {
-  const { theme } = useTheme();
-
   return (
-    <Modal
+    <ConfirmDialog
       visible={visible}
-      transparent
-      animationType="fade"
-      onRequestClose={onKeepEditing}
-      statusBarTranslucent
-    >
-      <Pressable
-        style={{
-          flex: 1,
-          backgroundColor: 'rgba(0, 0, 0, 0.35)',
-          justifyContent: 'center',
-          padding: 24,
-        }}
-        onPress={onKeepEditing}
-      >
-        <Pressable
-          onPress={(event) => event.stopPropagation()}
-          style={{
-            backgroundColor: theme.color.background,
-            borderRadius: theme.borderRadius.lg ?? 12,
-            padding: 20,
-          }}
-        >
-          <View style={{ marginBottom: 16 }}>
-            <Text
-              style={{
-                color: theme.color.foreground,
-                fontWeight: theme.fontWeight.bold,
-                fontSize: theme.fontSize.lg,
-                marginBottom: 8,
-              }}
-            >
-              Discard changes?
-            </Text>
-            <Text style={{ color: theme.color.description }}>
-              You have unsaved changes in this entry that will be lost.
-            </Text>
-          </View>
-          <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
-            <Pressable
-              onPress={onKeepEditing}
-              style={({ pressed }) => ({
-                paddingVertical: 10,
-                paddingHorizontal: 14,
-                borderRadius: 999,
-                backgroundColor: pressed ? theme.color.cancelHoverBg : theme.color.cancelBg,
-                marginRight: 10,
-              })}
-            >
-              <Text style={{ color: theme.color.cancelFg }}>Keep editing</Text>
-            </Pressable>
-            <Pressable
-              onPress={onDiscard}
-              style={({ pressed }) => ({
-                paddingVertical: 10,
-                paddingHorizontal: 14,
-                borderRadius: 999,
-                backgroundColor: pressed ? '#fce8e8' : '#fdecec',
-              })}
-            >
-              <Text style={{ color: theme.color.error, fontWeight: '600' }}>Discard</Text>
-            </Pressable>
-          </View>
-        </Pressable>
-      </Pressable>
-    </Modal>
+      title="Discard changes?"
+      message="You have unsaved changes in this entry that will be lost."
+      cancelLabel="Keep editing"
+      confirmLabel="Discard"
+      onCancel={onKeepEditing}
+      onConfirm={onDiscard}
+    />
   );
 }
 
-function RepeatableRemoveDialog({ visible, entryTitle, onCancel, onConfirm }) {
-  const { theme } = useTheme();
-
+function RepeatableRemoveDialog({ visible, entryTitle, warning, onCancel, onConfirm }) {
   return (
-    <Modal
+    <ConfirmDialog
       visible={visible}
-      transparent
-      animationType="fade"
-      onRequestClose={onCancel}
-      statusBarTranslucent
-    >
-      <Pressable
-        style={{
-          flex: 1,
-          backgroundColor: 'rgba(0, 0, 0, 0.35)',
-          justifyContent: 'center',
-          padding: 24,
-        }}
-        onPress={onCancel}
-      >
-        <Pressable
-          onPress={(event) => event.stopPropagation()}
-          style={{
-            backgroundColor: theme.color.background,
-            borderRadius: theme.borderRadius.lg ?? 12,
-            padding: 20,
-          }}
-        >
-          <View style={{ marginBottom: 16 }}>
-            <Text
-              style={{
-                color: theme.color.foreground,
-                fontWeight: theme.fontWeight.bold,
-                fontSize: theme.fontSize.lg,
-                marginBottom: 8,
-              }}
-            >
-              Remove this entry?
-            </Text>
-            <Text style={{ color: theme.color.description }}>
-              {entryTitle ? `${entryTitle}\n\n` : ''}
-              This cannot be undone.
-            </Text>
-          </View>
-          <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
-            <Pressable
-              onPress={onCancel}
-              style={({ pressed }) => ({
-                paddingVertical: 10,
-                paddingHorizontal: 14,
-                borderRadius: 999,
-                backgroundColor: pressed ? theme.color.cancelHoverBg : theme.color.cancelBg,
-                marginRight: 10,
-              })}
-            >
-              <Text style={{ color: theme.color.cancelFg }}>Cancel</Text>
-            </Pressable>
-            <Pressable
-              onPress={onConfirm}
-              style={({ pressed }) => ({
-                paddingVertical: 10,
-                paddingHorizontal: 14,
-                borderRadius: 999,
-                backgroundColor: pressed ? '#fce8e8' : '#fdecec',
-              })}
-            >
-              <Text style={{ color: theme.color.error, fontWeight: '600' }}>Remove</Text>
-            </Pressable>
-          </View>
-        </Pressable>
-      </Pressable>
-    </Modal>
+      title="Remove this entry?"
+      detail={entryTitle}
+      message={warning ? `${warning}\n\nThis cannot be undone.` : 'This cannot be undone.'}
+      confirmLabel="Remove"
+      confirmIcon={Trash2}
+      onCancel={onCancel}
+      onConfirm={onConfirm}
+    />
   );
 }
 

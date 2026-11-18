@@ -77,13 +77,16 @@ function fixture() {
   return { schema, record };
 }
 
-/** The View button of the list row titled `title`: the nearest container with one View. */
-async function rowView(title) {
-  let node = await screen.findByText(title, { exact: true });
-  const views = (element) =>
-    within(element).queryAllByRole('button', { name: 'View', exact: true });
-  while (node.parentElement && views(node).length !== 1) node = node.parentElement;
-  return views(node)[0];
+/**
+ * The rows of the list named `label` on the screen on top: stacked screens stay mounted but
+ * hidden, and role queries see only the visible one. Trash buttons are left out.
+ */
+function listRows(label) {
+  return waitFor(() =>
+    within(screen.getAllByLabelText(label, { exact: true }).at(-1))
+      .getAllByRole('button')
+      .filter((button) => !/^Remove /.test(button.getAttribute('aria-label') || ''))
+  );
 }
 
 /** Opens Bedroom's shared east wall (its second wall row) and returns its reset button. */
@@ -99,14 +102,15 @@ async function openSharedWall(FormRenderer) {
       engineOptions={{ events: { recordKind: 'existing' }, diagnostics: { console: false } }}
     />
   );
-  for (let level = 0; level < 3; level++)
+  for (let level = 0; level < 2; level++)
     fireEvent.click(await screen.findByRole('button', { name: 'View', exact: true }));
+  fireEvent.click((await listRows('Floors'))[0]);
   const rooms = screen.getByText('Rooms', { exact: true }).closest('div').parentElement;
   fireEvent.click(within(rooms).getByRole('button', { name: 'View', exact: true }));
-  fireEvent.click(await rowView('Rooms 1'));
+  fireEvent.click((await listRows('Rooms'))[0]);
   const walls = (await screen.findByText('Walls', { exact: true })).closest('div').parentElement;
   fireEvent.click(within(walls).getByRole('button', { name: 'View', exact: true }));
-  fireEvent.click(await rowView('Walls 2'));
+  fireEvent.click((await listRows('Walls'))[1]);
   return screen.findByText('Reset to inheritance');
 }
 

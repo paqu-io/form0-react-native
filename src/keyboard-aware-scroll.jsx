@@ -7,13 +7,16 @@
 //   scrolled into the visible area, `scrollOffset` away from the keyboard.
 // An optional toolbar above the keyboard steps to the previous or next text field and closes
 // the keyboard.
-import React, { useEffect, useReducer, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import {
+  Animated,
   Dimensions,
+  Easing,
   Keyboard,
   Platform,
   Pressable,
   ScrollView,
+  TextInput,
   UIManager,
   View,
   findNodeHandle,
@@ -24,14 +27,24 @@ import { Text } from './typography.jsx';
 import {
   adjacentName,
   keyboardOverlap,
+  keyboardTopInWindow,
   keyboardScrollDelta,
   orderByPosition,
 } from './keyboard-layout.js';
+import { afterKeyboardCloses, endTyping } from './keyboard-dismiss.js';
 
 const KEYBOARD_DISMISS_MODE = Platform.OS === 'ios' ? 'interactive' : 'on-drag';
 export const KEYBOARD_TOOLBAR_HEIGHT = 44;
 const BASE_BOTTOM_PADDING = 32;
 const MEASURE_TIMEOUT_MS = 500;
+// After navigation focuses a field, the keyboard's own reveal places it. When no reveal has
+// happened by then (no keyboard shows, or the field was already focused), scroll anyway.
+const FOCUS_REVEAL_FALLBACK_MS = 800;
+// The bar is shown as the keyboard starts opening, from the height it had last time; Android
+// reports the keyboard only once it is fully open. Without a keyboard by then (a hardware
+// keyboard), the bar is withdrawn.
+const ANTICIPATION_TIMEOUT_MS = 700;
+const TOOLBAR_SLIDE_MS = 280;
 
 // Window rectangle of a host component, a native tag, or null.
 function measureInWindow(target) {
@@ -68,11 +81,36 @@ function createKeyboardController(optionsRef) {
     toolbarHeight: 0,
     focusedName: null,
     focusedInput: null,
+    // The field type of the focused input (its keyboard: text, numbers...).
+    focusedKind: null,
+    // While the keyboard opens: where its top is expected, from its last opening.
+    anticipatedOverlap: 0,
     hasPrevious: false,
     hasNext: false,
   };
   const listeners = new Set();
   const notify = () => listeners.forEach((listener) => listener());
+  // The part of the form each kind of keyboard covered when it last opened.
+  const overlapByKind = new Map();
+  let anticipationTimer = null;
+  const stopAnticipating = () => {
+    clearTimeout(anticipationTimer);
+    anticipationTimer = null;
+    state.anticipatedOverlap = 0;
+  };
+
+  // Whether `input` still has the focus. A Modal (a picker, an alert) makes Android report the
+  // keyboard hidden while the field keeps its focus; the keyboard then returns with no new focus
+  // event, so the field must not be forgotten.
+  const stillFocused = (input) => {
+    if (!input) return false;
+    try {
+      if (typeof input.isFocused === 'function' && input.isFocused()) return true;
+      return TextInput.State?.currentlyFocusedInput?.() === input;
+    } catch {
+      return false;
+    }
+  };
 
   const editableInputs = () => {
     const inputs = optionsRef.current.getFieldInputs?.();
@@ -94,9 +132,12 @@ function createKeyboardController(optionsRef) {
     return orderByPosition(measured.filter(Boolean));
   };
 
+  // Counts reveals, so a navigation's fallback knows whether the keyboard already placed it.
+  let revealCount = 0;
   const reveal = async (target, input) => {
     const scroll = scrollRef.current;
     if (!scroll || !target) return;
+    revealCount += 1;
     const [viewport, targetRect, inputRect] = await Promise.all([
       measureInWindow(scroll),
       measureInWindow(target),
@@ -144,18 +185,57 @@ function createKeyboardController(optionsRef) {
     },
     // Kept for callers that still pass it; layout is measured when needed.
     onLayout() {},
-    /** Called by every field's input on focus, with the field's name. */
-    onFieldFocus(event, fieldName) {
+    /** Called by every field's input on focus, with the field's name and type. */
+    onFieldFocus(event, fieldName, kind) {
       const registered = fieldName ? optionsRef.current.getFieldInputs?.()?.get(fieldName) : null;
       state.focusedInput = registered || event?.target || event?.nativeEvent?.target || null;
+      state.focusedKind = kind || null;
       const changed = state.focusedName !== (fieldName || null);
       state.focusedName = fieldName || null;
+      if (state.keyboardVisible) {
+        if (changed) notify();
+        requestAnimationFrame(revealFocused);
+        return;
+      }
+      // The keyboard is about to open: show the bar where it ended last time.
+      const expected = overlapByKind.get(state.focusedKind) || 0;
+      if (optionsRef.current.toolbar && state.focusedName && expected > 0) {
+        clearTimeout(anticipationTimer);
+        state.anticipatedOverlap = expected;
+        anticipationTimer = setTimeout(() => {
+          if (state.keyboardVisible) return;
+          stopAnticipating();
+          notify();
+        }, ANTICIPATION_TIMEOUT_MS);
+        notify();
+        return;
+      }
       if (changed) notify();
-      if (state.keyboardVisible) requestAnimationFrame(revealFocused);
     },
     /** Scrolls a field or section into the visible area (validation and section navigation). */
     scrollToTarget(target) {
       return reveal(target, null);
+    },
+    /**
+     * Brings a field into view for validation navigation, with one scroll. A text input is
+     * focused and placed by the keyboard's reveal, as when it is tapped: scrolling first as well
+     * started a second scroll while the first was still running, which could stop with the field
+     * under the keyboard. A field without a text input is scrolled to.
+     */
+    focusField({ input, container }) {
+      if (typeof input?.focus !== 'function') {
+        // Pointing at a field without typing ends typing elsewhere, as picking a choice does;
+        // the scroll waits for the keyboard to close, so it is measured without it.
+        afterKeyboardCloses(() => reveal(container, null));
+        endTyping();
+        return undefined;
+      }
+      const before = revealCount;
+      input.focus();
+      setTimeout(() => {
+        if (revealCount === before) reveal(container || input, input);
+      }, FOCUS_REVEAL_FALLBACK_MS);
+      return undefined;
     },
     async focusAdjacent(direction) {
       const order = await orderedInputNames();
@@ -170,14 +250,17 @@ function createKeyboardController(optionsRef) {
       return () => listeners.delete(listener);
     },
     setKeyboard(visible, overlap) {
+      stopAnticipating();
       state.keyboardVisible = visible;
       state.overlap = visible ? overlap : 0;
-      state.toolbarHeight =
-        visible && optionsRef.current.toolbar && state.focusedName ? KEYBOARD_TOOLBAR_HEIGHT : 0;
-      if (!visible) {
+      if (visible && overlap > 0) overlapByKind.set(state.focusedKind, overlap);
+      if (!visible && !stillFocused(state.focusedInput)) {
         state.focusedName = null;
         state.focusedInput = null;
+        state.focusedKind = null;
       }
+      state.toolbarHeight =
+        visible && optionsRef.current.toolbar && state.focusedName ? KEYBOARD_TOOLBAR_HEIGHT : 0;
       notify();
     },
     revealFocused,
@@ -200,7 +283,9 @@ export function useKeyboardAwareScroll(options = {}) {
   return controllerRef.current;
 }
 
-function KeyboardToolbar({ keyboard, bottom }) {
+const AnimatedView = Animated.createAnimatedComponent(View);
+
+function KeyboardToolbar({ keyboard, bottom, translateY }) {
   const { theme } = useTheme();
   const { hasPrevious, hasNext } = keyboard.state;
   const button = (label, onPress, disabled, rotate) => (
@@ -227,12 +312,13 @@ function KeyboardToolbar({ keyboard, bottom }) {
     </Pressable>
   );
   return (
-    <View
+    <AnimatedView
       style={{
         position: 'absolute',
         left: 0,
         right: 0,
         bottom,
+        transform: [{ translateY }],
         height: KEYBOARD_TOOLBAR_HEIGHT,
         flexDirection: 'row',
         alignItems: 'center',
@@ -240,7 +326,8 @@ function KeyboardToolbar({ keyboard, bottom }) {
         gap: 4,
         backgroundColor: theme.color.section,
         borderTopWidth: 1,
-        borderTopColor: theme.color.border,
+        // The strong border, so the bar reads apart from the keyboard without being loud.
+        borderTopColor: theme.color.borderStrong || theme.color.border,
       }}
     >
       {button('Previous field', () => keyboard.focusAdjacent(-1), !hasPrevious, '-90deg')}
@@ -262,7 +349,7 @@ function KeyboardToolbar({ keyboard, bottom }) {
           Done
         </Text>
       </Pressable>
-    </View>
+    </AnimatedView>
   );
 }
 
@@ -276,26 +363,35 @@ export function KeyboardFormScrollView({ keyboard, children, contentContainerSty
 
   useEffect(() => keyboard.subscribe(refresh), [keyboard]);
 
+  // The scroll view's last measured rectangle: the bar is placed from it at once, then the
+  // rectangle is measured again in case the layout changed.
+  const lastViewport = useRef(null);
+
   useEffect(() => {
     let sequence = 0;
+    const apply = (overlap) => {
+      keyboard.setKeyboard(true, overlap);
+      setView((current) =>
+        current.visible && current.overlap === overlap ? current : { visible: true, overlap }
+      );
+    };
     const show = (event) => {
       const end = event?.endCoordinates || {};
       const windowHeight = Dimensions.get('window').height;
-      const top =
-        Number.isFinite(end.screenY) && end.screenY > 0
-          ? end.screenY
-          : windowHeight - (end.height || 0);
+      const top = keyboardTopInWindow({ platform: Platform.OS, end, windowHeight });
       // iOS reports a frame change below the screen while the keyboard leaves.
-      if (!(end.height > 0) || top >= windowHeight) {
+      if (!Number.isFinite(top) || top >= windowHeight) {
         hide();
         return;
       }
       const current = ++sequence;
+      const known = lastViewport.current ? keyboardOverlap(lastViewport.current, top) : null;
+      if (known != null) apply(known);
       measureInWindow(keyboard.scrollRef.current).then((viewport) => {
-        if (current !== sequence) return;
+        if (current !== sequence || !viewport) return;
+        lastViewport.current = viewport;
         const overlap = keyboardOverlap(viewport, top);
-        keyboard.setKeyboard(true, overlap);
-        setView({ visible: true, overlap });
+        if (overlap !== known) apply(overlap);
       });
     };
     const hide = () => {
@@ -328,6 +424,28 @@ export function KeyboardFormScrollView({ keyboard, children, contentContainerSty
   const bottomPadding =
     BASE_BOTTOM_PADDING + view.overlap + (toolbarShown ? KEYBOARD_TOOLBAR_HEIGHT : 0);
 
+  // While the keyboard opens, the bar slides up with it to where it ended last time; once the
+  // keyboard is reported, it sits on the keyboard's actual top.
+  const anticipated = toolbarShown ? 0 : keyboard.state.anticipatedOverlap;
+  const barShown = toolbarShown || anticipated > 0;
+  const barBottom = toolbarShown ? view.overlap : anticipated;
+  const barTranslate = useRef(new Animated.Value(0)).current;
+  const barWasShown = useRef(false);
+  useLayoutEffect(() => {
+    const entering = barShown && !barWasShown.current;
+    barWasShown.current = barShown;
+    if (!entering || !(anticipated > 0)) return undefined;
+    barTranslate.setValue(anticipated + KEYBOARD_TOOLBAR_HEIGHT);
+    const slide = Animated.timing(barTranslate, {
+      toValue: 0,
+      duration: TOOLBAR_SLIDE_MS,
+      easing: Easing.bezier ? Easing.bezier(0.2, 0, 0, 1) : undefined,
+      useNativeDriver: true,
+    });
+    slide.start();
+    return undefined;
+  }, [barShown, anticipated, barTranslate]);
+
   return (
     <View style={{ flex: 1 }}>
       <ScrollView
@@ -346,7 +464,9 @@ export function KeyboardFormScrollView({ keyboard, children, contentContainerSty
       >
         {children}
       </ScrollView>
-      {toolbarShown ? <KeyboardToolbar keyboard={keyboard} bottom={view.overlap} /> : null}
+      {barShown ? (
+        <KeyboardToolbar keyboard={keyboard} bottom={barBottom} translateY={barTranslate} />
+      ) : null}
     </View>
   );
 }

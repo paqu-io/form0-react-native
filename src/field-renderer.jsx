@@ -140,7 +140,7 @@ export function FieldRenderer({
   // Fields are separated by space, not by a line. The reserved error row below each control
   // provides most of it.
   const fieldContainerStyle = {
-    paddingVertical: 6,
+    paddingVertical: 2,
   };
 
   // Label row with text and controls
@@ -228,7 +228,11 @@ export function FieldRenderer({
       })}
     >
       <Text
-        style={{ color: theme.color.foreground, fontSize: 12, fontWeight: theme.fontWeight.semibold }}
+        style={{
+          color: theme.color.foreground,
+          fontSize: 12,
+          fontWeight: theme.fontWeight.semibold,
+        }}
       >
         Reset to inheritance
       </Text>
@@ -245,7 +249,11 @@ export function FieldRenderer({
       }}
     >
       <Text
-        style={{ color: theme.color.description, fontSize: 12, fontWeight: theme.fontWeight.semibold }}
+        style={{
+          color: theme.color.description,
+          fontSize: 12,
+          fontWeight: theme.fontWeight.semibold,
+        }}
       >
         {sourceLabel}
       </Text>
@@ -263,20 +271,22 @@ export function FieldRenderer({
       ? {
           style: {
             paddingRight: sourceMode === 'override' && onResetSource ? 176 : 132,
-            // An inherited value reads as linked, not typed.
+            // An inherited value reads as linked, not typed. 'solid' is set explicitly: Android
+            // keeps a removed dashed border when the value is overridden.
             ...(sourceMode === 'inherit' && !readOnly
               ? {
                   borderStyle: 'dashed',
                   backgroundColor: theme.color.fill,
                   color: theme.color.description,
                 }
-              : null),
+              : { borderStyle: 'solid' }),
           },
         }
       : null),
     onFocus: (event) => {
-      // The field name lets the form find the whole field to keep above the keyboard.
-      onFocus?.(event, field.data_name);
+      // The field name lets the form find the whole field to keep above the keyboard; its type
+      // tells which keyboard opens (text, numbers), whose height is remembered for the bar.
+      onFocus?.(event, field.data_name, field.type);
       if (['TextField', 'NumericField'].includes(field.type))
         eventInteractions?.('focus', field.data_name);
     },
@@ -550,7 +560,7 @@ const styles = {
     flexDirection: 'row',
     alignItems: 'center',
     minHeight: 24,
-    marginBottom: 6,
+    marginBottom: 4,
   },
   controlsContainer: {
     flexDirection: 'row',

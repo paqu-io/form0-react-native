@@ -236,8 +236,7 @@ export function runNativeRecordRendererTests(FormRenderer, field, repeatable, se
     expect(snapshots.mock.calls.at(-1)[0].raw_values.grand).toBe(330);
     fireEvent.click(screen.getByText('lines'));
     fireEvent.click(screen.getByRole('button', { name: 'View', exact: true }));
-    await screen.findByText('lines 1');
-    fireEvent.click(screen.getAllByText('View')[0]);
+    fireEvent.click(await screen.findByRole('button', { name: 'lines 1', exact: true }));
     await screen.findByText('110');
     fireEvent.click(screen.getByText('Edit'));
     await screen.findByText('160');
@@ -388,8 +387,7 @@ export function runNativeRecordRendererTests(FormRenderer, field, repeatable, se
       await waitFor(() => expect(controller).toBeTruthy());
       fireEvent.click(screen.getByText('lines'));
       fireEvent.click((await screen.findAllByText('View'))[0]);
-      await screen.findByText('lines 1');
-      fireEvent.click(screen.getAllByText('View')[0]);
+      fireEvent.click(await screen.findByRole('button', { name: 'lines 1', exact: true }));
       expect(await screen.findByDisplayValue('100')).toBeTruthy();
       expect(await screen.findByText('110')).toBeTruthy();
       expect(screen.getByDisplayValue('100').readOnly).toBe(true);
@@ -430,7 +428,7 @@ export function runNativeRecordRendererTests(FormRenderer, field, repeatable, se
           decision: { reviewId: review.reviewId, action: 'cancel' },
         });
       });
-      fireEvent.click(screen.getAllByText('View')[0]);
+      fireEvent.click(screen.getByRole('button', { name: 'lines 1', exact: true }));
       await screen.findByDisplayValue('100');
       fireEvent.click(screen.getByText('Edit'));
       fireEvent.click(screen.getByText('Save'));
@@ -471,8 +469,7 @@ export function runNativeRecordRendererTests(FormRenderer, field, repeatable, se
         );
         fireEvent.click(await screen.findByText('lines'));
         fireEvent.click(screen.getByText('View'));
-        await screen.findByText('lines 1');
-        fireEvent.click(screen.getAllByText('View')[0]);
+        fireEvent.click(await screen.findByRole('button', { name: 'lines 1', exact: true }));
         const input = await screen.findByDisplayValue('100');
         expect(input.readOnly).toBe(entryMode === 'readonly');
         if (entryMode === 'readonly') {
@@ -515,8 +512,7 @@ export function runNativeRecordRendererTests(FormRenderer, field, repeatable, se
         );
         fireEvent.click(await screen.findByText('lines'));
         fireEvent.click(screen.getByRole('button', { name: 'View', exact: true }));
-        await screen.findByText('lines 1');
-        fireEvent.click(screen.getAllByText('View')[0]);
+        fireEvent.click(await screen.findByRole('button', { name: 'lines 1', exact: true }));
         expect((await screen.findByDisplayValue('100')).readOnly).toBe(true);
         expect(Boolean(screen.queryByRole('button', { name: 'Edit', exact: true }))).toBe(
           !rootReadOnly
@@ -524,9 +520,9 @@ export function runNativeRecordRendererTests(FormRenderer, field, repeatable, se
         fireEvent.click(screen.getByText('children'));
         fireEvent.click(screen.getByRole('button', { name: 'View', exact: true }));
         await screen.findByText('children 1');
-        expect(screen.queryByRole('button', { name: 'Remove', exact: true })).toBeNull();
+        expect(screen.queryByRole('button', { name: /^Remove/ })).toBeNull();
         expect(screen.queryByRole('button', { name: '+ Add', exact: true })).toBeNull();
-        fireEvent.click(screen.getByRole('button', { name: 'View', exact: true }));
+        fireEvent.click(screen.getByRole('button', { name: 'children 1', exact: true }));
         expect((await screen.findByDisplayValue('Nested')).readOnly).toBe(true);
         expect(screen.queryByRole('button', { name: 'Edit', exact: true })).toBeNull();
         expect(screen.queryByRole('button', { name: 'Save', exact: true })).toBeNull();

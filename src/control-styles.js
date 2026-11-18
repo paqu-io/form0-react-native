@@ -40,6 +40,43 @@ export function inputStyle(theme, { disabled = false, focused = false, invalid =
   };
 }
 
+/**
+ * Yes/No: one joined control, as on web, stretched to the row. Options are divided by a line;
+ * the selected one is filled with ink.
+ */
+export function joinedSegmentsStyle(theme, { disabled = false } = {}) {
+  const { radius } = controlMetrics(theme);
+  return {
+    flexDirection: 'row',
+    alignSelf: 'stretch',
+    borderWidth: 1,
+    borderColor: theme.color.inputBorder,
+    borderRadius: radius,
+    overflow: 'hidden',
+    opacity: disabled ? 0.6 : 1,
+  };
+}
+
+/** One option inside joinedSegmentsStyle; long labels wrap inside it. */
+export function joinedSegmentStyle(
+  theme,
+  { selected = false, pressed = false, first = false } = {}
+) {
+  const { height } = controlMetrics(theme);
+  const color = theme.color;
+  return {
+    flex: 1,
+    minHeight: height - 2,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderLeftWidth: first ? 0 : 1,
+    borderLeftColor: color.inputBorder,
+    backgroundColor: selected ? color.foreground : pressed ? color.fillPress : color.inputBg,
+  };
+}
+
 /** Style of one option in a yes/no or status row. */
 export function segmentStyle(theme, { selected = false, disabled = false, pressed = false } = {}) {
   const { height, paddingX, radius } = controlMetrics(theme);

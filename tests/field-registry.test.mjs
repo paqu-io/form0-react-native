@@ -315,7 +315,17 @@ test('repeatable list and editor use shared header-driven chrome', () => {
     'Repeatable list should render the schema description'
   );
 
-  assert.match(formRendererSource, />View<\/Text>/, 'Repeatable row action label should be View');
+  assert.match(
+    formRendererSource,
+    /accessibilityLabel=\{title\}/,
+    'Repeatable rows should open their entry and be named by its title'
+  );
+
+  assert.match(
+    formRendererSource,
+    /accessibilityLabel=\{`Remove \$\{title\}`\}/,
+    'Repeatable rows should offer a trash button named after the entry'
+  );
 
   assert.doesNotMatch(
     formRendererSource,

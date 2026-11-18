@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { Modal, Pressable, ScrollView, View } from 'react-native';
 import { ChevronRight } from 'lucide-react-native';
 import { useTheme } from '../theme-context.jsx';
+import { afterKeyboardCloses, endTyping } from '../keyboard-dismiss.js';
 import { inputStyle } from '../control-styles.js';
 import { Text, TextInput } from '../typography.jsx';
 
@@ -58,6 +59,8 @@ export function SingleChoiceFieldComponent({ field, value, onChange, readOnly, i
 
   const handleSelect = (choiceValue) => {
     if (readOnly) return;
+    // Choosing ends typing in another field, as on web (its keyboard would stay up).
+    endTyping();
     emitChange(choiceValue, otherValue);
   };
 
@@ -71,7 +74,7 @@ export function SingleChoiceFieldComponent({ field, value, onChange, readOnly, i
 
   const openPicker = () => {
     if (readOnly) return;
-    setPickerOpen(true);
+    afterKeyboardCloses(() => setPickerOpen(true));
   };
 
   const closePicker = () => {
