@@ -130,3 +130,47 @@ test('lifting a finger of a pinch continues as a pan from where the pinch left t
     ty: 10,
   });
 });
+
+// The image sheet's pinch area is larger than the image: 358×560 around a 358×215 image.
+const area = { width: 358, height: 560 };
+const wideImage = { width: 358, height: 215 };
+
+test('in a larger area, an image that still fits along an axis stays centred on it', () => {
+  // At 2x the image is 716×430: wider than the area, still shorter.
+  assert.deepEqual(clampView({ scale: 2, tx: 500, ty: 300 }, wideImage, area), {
+    scale: 2,
+    tx: 179,
+    ty: 0,
+  });
+  // At 4x it is 1432×860: 150 of slack up and down.
+  assert.deepEqual(clampView({ scale: 4, tx: 0, ty: -400 }, wideImage, area), {
+    scale: 4,
+    tx: 0,
+    ty: -150,
+  });
+});
+
+test('pinching anywhere in the area zooms the image around the fingers, within its edges', () => {
+  const sheetCentre = { x: 196, y: 480 };
+  // Fingers below the image (the image spans y 372.5–587.5 around the centre): the zoom still
+  // works, kept centred vertically until the image is taller than the area.
+  const start = startGesture({ scale: 1, tx: 0, ty: 0 }, [
+    { x: 176, y: 700 },
+    { x: 216, y: 700 },
+  ]);
+  const view = moveGesture(
+    start,
+    [
+      { x: 136, y: 700 },
+      { x: 256, y: 700 },
+    ],
+    sheetCentre,
+    wideImage,
+    area
+  );
+  assert.equal(view.scale, 3);
+  assert.equal(view.tx, 0);
+  // 3x: 645 tall, 42.5 of slack each way. Zooming around a point below the image grows it
+  // upwards, until its bottom edge sits on the area's bottom edge.
+  assert.equal(view.ty, -42.5);
+});

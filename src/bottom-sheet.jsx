@@ -7,10 +7,13 @@
 //   after the Modal is gone (Android's Modal has no onDismiss). An action picked in the sheet,
 //   such as focusing a field, should run from `onClosed`: before that, the sheet's window still
 //   has the focus, and a field focused then may not get the keyboard.
+// - The handle and header drag the sheet (use-sheet-drag.js): up to just below the status bar,
+//   back to where it opened, or down to close it.
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Animated, Dimensions, Easing, Modal, Pressable, View } from 'react-native';
 import { useTheme } from './theme-context.jsx';
 import { Text } from './typography.jsx';
+import { SheetDragProvider, useSheetDrag, useSheetDragHandlers } from './use-sheet-drag.js';
 
 const OPEN_MS = 260;
 const CLOSE_MS = 200;
@@ -22,8 +25,8 @@ const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 const FILL = { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 };
 
-function slideDistance() {
-  return Dimensions.get('window').height * SLIDE_SHARE;
+function slideDistance(openShare) {
+  return Dimensions.get('window').height * Math.max(SLIDE_SHARE, openShare || 0);
 }
 
 /**
@@ -32,9 +35,11 @@ function slideDistance() {
  * @param {() => void} [props.onRequestClose] backdrop tap and the Android back button
  * @param {() => void} [props.onClosed] after the closing slide, once the Modal is gone
  * @param {object} [props.style] the sheet's own style (background, radius, max height)
+ * @param {number} [props.openShare] opens at this share of the screen's height (the image
+ *   sheet); without it the sheet fits its content, up to its max height
  * @param {React.ReactNode} props.children
  */
-export function BottomSheet({ visible, onRequestClose, onClosed, style, children }) {
+export function BottomSheet({ visible, onRequestClose, onClosed, style, openShare, children }) {
   const [closing, setClosing] = useState(false);
   const [previousVisible, setPreviousVisible] = useState(visible);
   if (previousVisible !== visible) {
@@ -44,12 +49,13 @@ export function BottomSheet({ visible, onRequestClose, onClosed, style, children
   }
   const rendered = visible || closing;
 
-  const offset = useRef(new Animated.Value(slideDistance())).current;
+  const offset = useRef(new Animated.Value(slideDistance(openShare))).current;
   const backdrop = useRef(new Animated.Value(0)).current;
+  const drag = useSheetDrag({ visible, offset, onRequestClose });
 
   useLayoutEffect(() => {
     if (!visible) return undefined;
-    offset.setValue(slideDistance());
+    offset.setValue(slideDistance(openShare));
     backdrop.setValue(0);
     const easing = Easing.out(Easing.cubic);
     const animations = [
@@ -68,6 +74,7 @@ export function BottomSheet({ visible, onRequestClose, onClosed, style, children
     ];
     animations.forEach((animation) => animation.start());
     return () => animations.forEach((animation) => animation.stop?.());
+    // openShare is fixed for a sheet.
   }, [visible, offset, backdrop]);
 
   useEffect(() => {
@@ -80,7 +87,8 @@ export function BottomSheet({ visible, onRequestClose, onClosed, style, children
       useNativeDriver: true,
     });
     const slide = Animated.timing(offset, {
-      toValue: slideDistance(),
+      // An expanded sheet is taller than the opening slide.
+      toValue: Math.max(slideDistance(openShare), drag.laidOutHeight() + 24),
       duration: CLOSE_MS,
       easing,
       useNativeDriver: true,
@@ -92,6 +100,7 @@ export function BottomSheet({ visible, onRequestClose, onClosed, style, children
       fade.stop?.();
       slide.stop?.();
     };
+    // openShare is fixed for a sheet.
   }, [closing, offset, backdrop]);
 
   const onClosedRef = useRef(onClosed);
@@ -113,6 +122,7 @@ export function BottomSheet({ visible, onRequestClose, onClosed, style, children
       <View
         style={{ flex: 1, justifyContent: 'flex-end' }}
         pointerEvents={closing ? 'none' : 'auto'}
+        onLayout={drag.onRootLayout}
       >
         <AnimatedPressable
           accessibilityLabel="Close"
@@ -123,8 +133,24 @@ export function BottomSheet({ visible, onRequestClose, onClosed, style, children
             opacity: backdrop,
           }}
         />
-        <AnimatedView style={{ ...style, transform: [{ translateY: offset }] }}>
-          {children}
+        {/* The outer view slides (native driver) and holds the sheet's limits; the inner one
+            takes the dragged height (JavaScript driver). */}
+        <AnimatedView
+          onLayout={drag.onSheetLayout}
+          style={{
+            ...style,
+            ...(openShare && !drag.sized ? { height: `${openShare * 100}%` } : null),
+            ...(drag.sized ? { maxHeight: drag.maxHeight() } : null),
+            transform: [{ translateY: offset }],
+          }}
+        >
+          <AnimatedView
+            style={
+              drag.sized ? { height: drag.height } : openShare ? { flex: 1 } : { flexShrink: 1 }
+            }
+          >
+            <SheetDragProvider value={drag.controller}>{children}</SheetDragProvider>
+          </AnimatedView>
         </AnimatedView>
       </View>
     </Modal>
@@ -150,7 +176,7 @@ export function bottomSheetSurface(theme, maxHeight) {
 }
 
 /**
- * The grab handle (a visual cue only: the sheet does not follow a drag), the title and Done.
+ * The grab handle, the title and Done. Dragging anywhere on it moves the sheet.
  * @param {object} props
  * @param {string} props.title
  * @param {() => void} props.onDone
@@ -158,8 +184,9 @@ export function bottomSheetSurface(theme, maxHeight) {
  */
 export function BottomSheetHeader({ title, onDone, titleLines = 1 }) {
   const { theme } = useTheme();
+  const dragHandlers = useSheetDragHandlers();
   return (
-    <>
+    <View {...dragHandlers}>
       <View style={{ alignItems: 'center', paddingTop: 10, paddingBottom: 6 }}>
         <View
           style={{ width: 44, height: 4, borderRadius: 999, backgroundColor: theme.color.border }}
@@ -202,6 +229,6 @@ export function BottomSheetHeader({ title, onDone, titleLines = 1 }) {
           <Text style={{ color: theme.color.cancelFg, fontWeight: '600' }}>Done</Text>
         </Pressable>
       </View>
-    </>
+    </View>
   );
 }

@@ -2,10 +2,11 @@
 //
 // - An inline image is a framed figure at the field's width, at most 180pt tall, in the image's
 //   own shape; tapping it opens the image sheet, as the image button after the label does.
-// - The description and the image open as bottom sheets titled with the field's label. The
-//   image sheet zooms with two fingers (ZoomableImage).
+// - The description and the image open as bottom sheets titled with the field's label; their
+//   header drags them taller. The image sheet opens at 75% of the screen and zooms with two
+//   fingers anywhere in its body (ZoomableImage).
 import React, { useEffect, useState } from 'react';
-import { Dimensions, Image, Pressable, ScrollView, View } from 'react-native';
+import { Image, Pressable, ScrollView, View } from 'react-native';
 import { Maximize2 } from 'lucide-react-native';
 import { useTheme } from './theme-context.jsx';
 import { Text } from './typography.jsx';
@@ -14,9 +15,8 @@ import { ZoomableImage } from './zoomable-image.jsx';
 import { fitImage } from './pinch-zoom.js';
 
 const INLINE_MAX_HEIGHT = 180;
-const IMAGE_SHEET_SHARE = 0.85;
-// The image sheet's header, padding and room below the image.
-const IMAGE_SHEET_CHROME = 140;
+// The image sheet opens at this share of the screen; its header drags it taller.
+const IMAGE_SHEET_SHARE = 0.75;
 
 function bundledSize(source) {
   if (typeof source !== 'number' || typeof Image.resolveAssetSource !== 'function') return null;
@@ -165,33 +165,25 @@ export function DescriptionSheet({ visible, onClose, title, description }) {
 export function ImageSheet({ visible, onClose, title, source }) {
   const { theme } = useTheme();
   const natural = useImageSize(source);
-  const [bodyWidth, setBodyWidth] = useState(0);
-  const maxHeight = Dimensions.get('window').height * IMAGE_SHEET_SHARE - IMAGE_SHEET_CHROME;
-  let box = fitImage(natural, bodyWidth, maxHeight);
-  if (!box && natural === null && bodyWidth > 0) {
-    // Size unknown: a 4:3 box the image is fitted into.
-    box = { width: bodyWidth, height: Math.min((bodyWidth * 3) / 4, maxHeight) };
-  }
   return (
     <BottomSheet
       visible={visible}
       onRequestClose={onClose}
-      style={bottomSheetSurface(theme, `${IMAGE_SHEET_SHARE * 100}%`)}
+      openShare={IMAGE_SHEET_SHARE}
+      style={bottomSheetSurface(theme, undefined)}
     >
       <BottomSheetHeader title={title} onDone={onClose} titleLines={2} />
-      <View
-        onLayout={(event) => setBodyWidth(event.nativeEvent.layout.width - 32)}
-        style={{ padding: 16, paddingBottom: 28, alignItems: 'center' }}
-      >
-        {box ? (
-          <ZoomableImage
-            source={source}
-            width={box.width}
-            height={box.height}
-            accessibilityLabel={`Supporting image for ${title}`}
-            style={{ borderRadius: theme.borderRadius.md ?? 8 }}
-          />
-        ) : null}
+      {/* The pinch area fills the body, so there is room to pinch whatever the image's shape. */}
+      <View style={{ flex: 1, padding: 16, paddingBottom: 28 }}>
+        <ZoomableImage
+          source={source}
+          natural={natural}
+          accessibilityLabel={`Supporting image for ${title}`}
+          style={{
+            borderRadius: theme.borderRadius.md ?? 8,
+            backgroundColor: theme.color.fill,
+          }}
+        />
       </View>
     </BottomSheet>
   );
