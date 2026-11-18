@@ -1,11 +1,12 @@
 import { useBuildingPlanPresentation } from './building-plan/presentation.jsx';
 import React, { useState, useCallback, useMemo } from 'react';
-import { View, Pressable, Modal, ScrollView, Platform, Image as RNImage } from 'react-native';
-import { Info, X, ImageIcon } from 'lucide-react-native';
+import { View, Pressable } from 'react-native';
+import { Info, ImageIcon } from 'lucide-react-native';
 import { useFieldRegistry } from './field-registry-context.jsx';
 import { useTheme } from './theme-context.jsx';
 import { useImageResolver } from './image-resolver-context.jsx';
 import { Text } from './typography.jsx';
+import { DescriptionSheet, ImageSheet, SupportingImageFigure } from './field-help-sheets.jsx';
 
 const LABEL_SIDE = 'side';
 
@@ -34,8 +35,8 @@ export function FieldRenderer({
   const registry = useFieldRegistry();
   const { theme } = useTheme();
   const resolveImage = useImageResolver();
-  const [isDescriptionModalOpen, setDescriptionModalOpen] = useState(false);
-  const [isImageModalOpen, setImageModalOpen] = useState(false);
+  const [isDescriptionOpen, setDescriptionOpen] = useState(false);
+  const [isImageOpen, setImageOpen] = useState(false);
 
   const FieldComponent = registry.getFieldComponent(field.type);
   const isLabelField = field.type === 'LabelField';
@@ -65,21 +66,10 @@ export function FieldRenderer({
     return resolveImage(supportingImage.path);
   }, [supportingImage, resolveImage]);
 
-  const openDescriptionModal = useCallback(() => {
-    setDescriptionModalOpen(true);
-  }, []);
-
-  const closeDescriptionModal = useCallback(() => {
-    setDescriptionModalOpen(false);
-  }, []);
-
-  const openImageModal = useCallback(() => {
-    setImageModalOpen(true);
-  }, []);
-
-  const closeImageModal = useCallback(() => {
-    setImageModalOpen(false);
-  }, []);
+  const openDescription = useCallback(() => setDescriptionOpen(true), []);
+  const closeDescription = useCallback(() => setDescriptionOpen(false), []);
+  const openImage = useCallback(() => setImageOpen(true), []);
+  const closeImage = useCallback(() => setImageOpen(false), []);
 
   if (!FieldComponent) {
     return (
@@ -105,7 +95,7 @@ export function FieldRenderer({
       controls.push(
         <Pressable
           key="supporting-image"
-          onPress={openImageModal}
+          onPress={openImage}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           style={({ pressed }) => [styles.iconButton, pressed && styles.iconButtonPressed]}
           accessibilityLabel={`View supporting image for ${label}`}
@@ -121,7 +111,7 @@ export function FieldRenderer({
       controls.push(
         <Pressable
           key="description"
-          onPress={openDescriptionModal}
+          onPress={openDescription}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           style={({ pressed }) => [styles.iconButton, pressed && styles.iconButtonPressed]}
           accessibilityLabel={`View description for ${label}`}
@@ -195,17 +185,11 @@ export function FieldRenderer({
     </Text>
   ) : null;
 
-  // Inline supporting image (when display mode is 'default' or not 'dialog')
+  // Inline supporting image (when display mode is 'default' or not 'dialog'): a framed figure
+  // that opens the image sheet.
   const inlineImageNode =
     hasInlineImage && resolvedImageSource ? (
-      <View style={styles.inlineImageContainer}>
-        <RNImage
-          source={resolvedImageSource}
-          style={styles.inlineImage}
-          resizeMode="contain"
-          accessibilityLabel={`Supporting image for ${label}`}
-        />
-      </View>
+      <SupportingImageFigure source={resolvedImageSource} label={label} onOpen={openImage} />
     ) : null;
 
   // Where a building plan value comes from: a tag naming the source while inherited, the
@@ -341,172 +325,28 @@ export function FieldRenderer({
     </View>
   ) : null;
 
-  // Description modal (for default mode)
-  const descriptionModal = hasDialogDescription ? (
-    <Modal
-      visible={isDescriptionModalOpen}
-      transparent
-      animationType="fade"
-      onRequestClose={closeDescriptionModal}
-      statusBarTranslucent
-    >
-      <Pressable style={styles.modalBackdrop} onPress={closeDescriptionModal}>
-        <Pressable
-          style={[styles.modalContent, { backgroundColor: theme.color.background }]}
-          onPress={(e) => e.stopPropagation()}
-        >
-          {/* Header */}
-          <View style={[styles.modalHeader, { borderBottomColor: theme.color.border }]}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
-              <Info size={18} color={theme.color.primary} strokeWidth={2} />
-              <Text
-                style={[
-                  styles.modalTitle,
-                  {
-                    color: theme.color.foreground,
-                    fontSize: theme.fontSize.md || theme.fontSize.base,
-                  },
-                ]}
-              >
-                Field Information
-              </Text>
-            </View>
-            <Pressable
-              onPress={closeDescriptionModal}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              style={({ pressed }) => [styles.iconButton, pressed && styles.iconButtonPressed]}
-              accessibilityLabel="Close"
-              accessibilityRole="button"
-            >
-              <X size={20} color={theme.color.icon} strokeWidth={2} />
-            </Pressable>
-          </View>
-
-          {/* Content */}
-          <ScrollView
-            style={{ maxHeight: 300 }}
-            contentContainerStyle={{ padding: 16 }}
-            showsVerticalScrollIndicator={false}
-          >
-            <Text
-              style={[
-                styles.modalFieldLabel,
-                { color: theme.color.foreground, fontSize: theme.fontSize.base },
-              ]}
-            >
-              {label}
-            </Text>
-            <Text
-              style={[
-                styles.modalDescription,
-                { color: theme.color.description, fontSize: theme.fontSize.sm },
-              ]}
-            >
-              {field.description}
-            </Text>
-          </ScrollView>
-
-          {/* Footer */}
-          <View style={[styles.modalFooter, { borderTopColor: theme.color.border }]}>
-            <Pressable
-              onPress={closeDescriptionModal}
-              style={({ pressed }) => [
-                styles.modalButton,
-                {
-                  backgroundColor: pressed ? theme.color.buttonHoverBg : theme.color.buttonBg,
-                },
-              ]}
-            >
-              <Text style={{ color: theme.color.buttonFg, fontWeight: '600' }}>Got it</Text>
-            </Pressable>
-          </View>
-        </Pressable>
-      </Pressable>
-    </Modal>
-  ) : null;
-
-  // Image modal (for supporting images in dialog mode)
-  const imageModal =
-    hasDialogImage && resolvedImageSource ? (
-      <Modal
-        visible={isImageModalOpen}
-        transparent
-        animationType="fade"
-        onRequestClose={closeImageModal}
-        statusBarTranslucent
-      >
-        <Pressable style={styles.modalBackdrop} onPress={closeImageModal}>
-          <Pressable
-            style={[styles.imageModalContent, { backgroundColor: theme.color.background }]}
-            onPress={(e) => e.stopPropagation()}
-          >
-            {/* Header */}
-            <View style={[styles.modalHeader, { borderBottomColor: theme.color.border }]}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
-                <ImageIcon size={18} color={theme.color.primary} strokeWidth={2} />
-                <Text
-                  style={[
-                    styles.modalTitle,
-                    {
-                      color: theme.color.foreground,
-                      fontSize: theme.fontSize.md || theme.fontSize.base,
-                    },
-                  ]}
-                >
-                  Supporting Image
-                </Text>
-              </View>
-              <Pressable
-                onPress={closeImageModal}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                style={({ pressed }) => [styles.iconButton, pressed && styles.iconButtonPressed]}
-                accessibilityLabel="Close"
-                accessibilityRole="button"
-              >
-                <X size={20} color={theme.color.icon} strokeWidth={2} />
-              </Pressable>
-            </View>
-
-            {/* Image Content */}
-            <View style={styles.imageModalBody}>
-              <RNImage
-                source={resolvedImageSource}
-                style={styles.modalImage}
-                resizeMode="contain"
-                accessibilityLabel={`Supporting image for ${label}`}
-              />
-              <Text
-                style={[
-                  styles.imageCaption,
-                  {
-                    color: theme.color.description,
-                    borderTopColor: theme.color.border,
-                    fontSize: theme.fontSize.sm,
-                  },
-                ]}
-              >
-                {label}
-              </Text>
-            </View>
-
-            {/* Footer */}
-            <View style={[styles.modalFooter, { borderTopColor: theme.color.border }]}>
-              <Pressable
-                onPress={closeImageModal}
-                style={({ pressed }) => [
-                  styles.modalButton,
-                  {
-                    backgroundColor: pressed ? theme.color.buttonHoverBg : theme.color.buttonBg,
-                  },
-                ]}
-              >
-                <Text style={{ color: theme.color.buttonFg, fontWeight: '600' }}>Close</Text>
-              </Pressable>
-            </View>
-          </Pressable>
-        </Pressable>
-      </Modal>
-    ) : null;
+  // The description and the image open as bottom sheets titled with the label. The image sheet
+  // serves both display modes: the image button and a tap on the inline figure.
+  const helpSheets = (
+    <>
+      {hasDialogDescription ? (
+        <DescriptionSheet
+          visible={isDescriptionOpen}
+          onClose={closeDescription}
+          title={label}
+          description={field.description}
+        />
+      ) : null}
+      {resolvedImageSource ? (
+        <ImageSheet
+          visible={isImageOpen}
+          onClose={closeImage}
+          title={label}
+          source={resolvedImageSource}
+        />
+      ) : null}
+    </>
+  );
 
   // LabelField content (no input, just label)
   if (isLabelField) {
@@ -515,8 +355,7 @@ export function FieldRenderer({
         {labelNode}
         {subtextNode}
         {inlineImageNode}
-        {descriptionModal}
-        {imageModal}
+        {helpSheets}
       </View>
     );
   }
@@ -534,8 +373,7 @@ export function FieldRenderer({
           {fieldControl}
           {errorNode}
         </View>
-        {descriptionModal}
-        {imageModal}
+        {helpSheets}
       </View>
     );
   }
@@ -548,8 +386,7 @@ export function FieldRenderer({
       {inlineImageNode}
       {fieldControl}
       {errorNode}
-      {descriptionModal}
-      {imageModal}
+      {helpSheets}
     </View>
   );
 }
@@ -579,100 +416,5 @@ const styles = {
     marginTop: 2,
     marginBottom: 4,
     lineHeight: 18,
-  },
-  inlineImageContainer: {
-    marginTop: 8,
-    marginBottom: 8,
-    borderRadius: 8,
-    overflow: 'hidden',
-  },
-  inlineImage: {
-    width: '100%',
-    height: 150,
-    borderRadius: 8,
-  },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 24,
-  },
-  modalContent: {
-    borderRadius: 12,
-    maxWidth: 400,
-    width: '100%',
-    maxHeight: '80%',
-    ...Platform.select({
-      ios: {
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.25,
-        shadowRadius: 12,
-      },
-      android: {
-        elevation: 8,
-      },
-    }),
-  },
-  imageModalContent: {
-    borderRadius: 12,
-    maxWidth: 500,
-    width: '100%',
-    maxHeight: '85%',
-    ...Platform.select({
-      ios: {
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.25,
-        shadowRadius: 12,
-      },
-      android: {
-        elevation: 8,
-      },
-    }),
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    borderBottomWidth: 1,
-  },
-  modalTitle: {
-    fontWeight: '600',
-    marginLeft: 8,
-  },
-  modalFieldLabel: {
-    fontWeight: '600',
-    marginBottom: 8,
-  },
-  modalDescription: {
-    lineHeight: 20,
-  },
-  modalFooter: {
-    padding: 16,
-    borderTopWidth: 1,
-  },
-  modalButton: {
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    borderRadius: 8,
-    alignItems: 'center',
-  },
-  imageModalBody: {
-    padding: 16,
-  },
-  modalImage: {
-    width: '100%',
-    height: 250,
-    borderRadius: 8,
-  },
-  imageCaption: {
-    marginTop: 12,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    textAlign: 'center',
   },
 };

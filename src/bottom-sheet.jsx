@@ -9,6 +9,8 @@
 //   has the focus, and a field focused then may not get the keyboard.
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Animated, Dimensions, Easing, Modal, Pressable, View } from 'react-native';
+import { useTheme } from './theme-context.jsx';
+import { Text } from './typography.jsx';
 
 const OPEN_MS = 260;
 const CLOSE_MS = 200;
@@ -126,5 +128,80 @@ export function BottomSheet({ visible, onRequestClose, onClosed, style, children
         </AnimatedView>
       </View>
     </Modal>
+  );
+}
+
+/**
+ * The sheet's surface: theme background, rounded top corners, a hairline border.
+ * @param {object} theme
+ * @param {string|number} maxHeight
+ */
+export function bottomSheetSurface(theme, maxHeight) {
+  return {
+    backgroundColor: theme.color.background,
+    borderTopLeftRadius: theme.borderRadius.lg ?? 16,
+    borderTopRightRadius: theme.borderRadius.lg ?? 16,
+    borderWidth: 1,
+    borderColor: theme.color.border,
+    borderBottomWidth: 0,
+    maxHeight,
+    overflow: 'hidden',
+  };
+}
+
+/**
+ * The grab handle (a visual cue only: the sheet does not follow a drag), the title and Done.
+ * @param {object} props
+ * @param {string} props.title
+ * @param {() => void} props.onDone
+ * @param {number} [props.titleLines] lines the title may wrap to before it is cut
+ */
+export function BottomSheetHeader({ title, onDone, titleLines = 1 }) {
+  const { theme } = useTheme();
+  return (
+    <>
+      <View style={{ alignItems: 'center', paddingTop: 10, paddingBottom: 6 }}>
+        <View
+          style={{ width: 44, height: 4, borderRadius: 999, backgroundColor: theme.color.border }}
+        />
+      </View>
+      <View
+        style={{
+          paddingHorizontal: 16,
+          paddingBottom: 12,
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          borderBottomWidth: 1,
+          borderBottomColor: theme.color.border,
+        }}
+      >
+        <Text
+          accessibilityRole="header"
+          style={{
+            color: theme.color.foreground,
+            fontWeight: theme.fontWeight.bold,
+            fontSize: theme.fontSize.lg,
+            flex: 1,
+            marginRight: 12,
+          }}
+          numberOfLines={titleLines}
+        >
+          {title}
+        </Text>
+        <Pressable
+          onPress={onDone}
+          accessibilityRole="button"
+          style={({ pressed }) => ({
+            paddingVertical: 8,
+            paddingHorizontal: 12,
+            borderRadius: 999,
+            backgroundColor: pressed ? theme.color.cancelHoverBg : theme.color.cancelBg,
+          })}
+        >
+          <Text style={{ color: theme.color.cancelFg, fontWeight: '600' }}>Done</Text>
+        </Pressable>
+      </View>
+    </>
   );
 }

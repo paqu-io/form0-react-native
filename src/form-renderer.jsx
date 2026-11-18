@@ -38,7 +38,7 @@ import {
 } from './utils/repeatable-manager.js';
 import { useRepeatableInstanceEngine } from './use-repeatable-instance.js';
 import { FormHeader } from './form-header.jsx';
-import { BottomSheet } from './bottom-sheet.jsx';
+import { BottomSheet, BottomSheetHeader, bottomSheetSurface } from './bottom-sheet.jsx';
 import { ConfirmDialog } from './confirm-dialog.jsx';
 import { afterKeyboardCloses } from './keyboard-dismiss.js';
 import {
@@ -3292,68 +3292,9 @@ function FormNavigationSheet({
       visible={visible}
       onRequestClose={onClose}
       onClosed={onClosed}
-      style={{
-        backgroundColor: theme.color.background,
-        borderTopLeftRadius: theme.borderRadius.lg ?? 16,
-        borderTopRightRadius: theme.borderRadius.lg ?? 16,
-        borderWidth: 1,
-        borderColor: theme.color.border,
-        borderBottomWidth: 0,
-        maxHeight: '72%',
-        overflow: 'hidden',
-      }}
+      style={bottomSheetSurface(theme, '72%')}
     >
-      <View
-        style={{
-          alignItems: 'center',
-          paddingTop: 10,
-          paddingBottom: 6,
-        }}
-      >
-        <View
-          style={{
-            width: 44,
-            height: 4,
-            borderRadius: 999,
-            backgroundColor: theme.color.border,
-          }}
-        />
-      </View>
-      <View
-        style={{
-          paddingHorizontal: 16,
-          paddingBottom: 12,
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          borderBottomWidth: 1,
-          borderBottomColor: theme.color.border,
-        }}
-      >
-        <Text
-          style={{
-            color: theme.color.foreground,
-            fontWeight: theme.fontWeight.bold,
-            fontSize: theme.fontSize.lg,
-            flex: 1,
-            marginRight: 12,
-          }}
-          numberOfLines={1}
-        >
-          {title || 'Form navigation'}
-        </Text>
-        <Pressable
-          onPress={onClose}
-          style={({ pressed }) => ({
-            paddingVertical: 8,
-            paddingHorizontal: 12,
-            borderRadius: 999,
-            backgroundColor: pressed ? theme.color.cancelHoverBg : theme.color.cancelBg,
-          })}
-        >
-          <Text style={{ color: theme.color.cancelFg, fontWeight: '600' }}>Done</Text>
-        </Pressable>
-      </View>
+      <BottomSheetHeader title={title || 'Form navigation'} onDone={onClose} />
       <View
         style={{
           padding: 12,
