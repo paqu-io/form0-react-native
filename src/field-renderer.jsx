@@ -9,6 +9,8 @@ import { Text } from './typography.jsx';
 import { DescriptionSheet, ImageSheet, SupportingImageFigure } from './field-help-sheets.jsx';
 
 const LABEL_SIDE = 'side';
+// About the width of a long word at the label's size.
+const LABEL_MIN_WIDTH = 96;
 
 export function FieldRenderer({
   field,
@@ -134,13 +136,20 @@ export function FieldRenderer({
   };
 
   // Label row with text and controls
+  // The label keeps at least LABEL_MIN_WIDTH beside its tag and icons. When that does not fit
+  // (side labels on a phone), the row wraps and the tag and icons move under the label, instead
+  // of squeezing the label until a word breaks or an icon is pushed out of the column.
+  const labelControls = renderLabelControls();
   const labelNode = (
     <View style={styles.labelRow}>
       <Text
         style={{
           fontWeight: theme.fontWeight.medium,
           color: theme.color.label,
-          flex: 1,
+          flexGrow: 1,
+          flexShrink: 1,
+          flexBasis: 0,
+          minWidth: labelTag || labelControls ? LABEL_MIN_WIDTH : 0,
           fontSize: theme.fontSize.base,
         }}
       >
@@ -149,7 +158,6 @@ export function FieldRenderer({
       {labelTag ? (
         <View
           style={{
-            marginLeft: 8,
             paddingHorizontal: 6,
             paddingVertical: 1,
             borderRadius: 5,
@@ -169,7 +177,7 @@ export function FieldRenderer({
           </Text>
         </View>
       ) : null}
-      {renderLabelControls()}
+      {labelControls}
     </View>
   );
 
@@ -395,7 +403,10 @@ export function FieldRenderer({
 const styles = {
   labelRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
+    columnGap: 8,
+    rowGap: 2,
     minHeight: 24,
     marginBottom: 4,
   },
@@ -403,7 +414,6 @@ const styles = {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    marginLeft: 8,
   },
   iconButton: {
     padding: 4,
