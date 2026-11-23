@@ -3589,15 +3589,19 @@ const PLAN_SOURCE_LABELS = {
 // the label, and inside the control either the source or the reset button.
 function buildingPlanFieldPresentation(planField, readOnly, controller) {
   if (!planField) return null;
+  // A whole-wall field: "Shared wall" when other rooms share the wall, else "Whole wall"
+  // (2026-11-23, as the web; its note there comes with step 5).
   const labelTag = planField.outside
     ? 'Exterior'
     : planField.opposite
       ? 'Opposite face'
       : !planField.source
         ? null
-        : planField.scope === 'physical_wall'
-          ? 'Shared physical wall'
-          : 'Room side';
+        : planField.scope !== 'physical_wall'
+          ? 'Room side'
+          : planField.sharedWith?.length
+            ? 'Shared wall'
+            : 'Whole wall';
   if (!planField.source) return labelTag ? { labelTag } : null;
   const { mode, scope } = planField.source;
   const canReset = planField.inheritable && mode === 'override' && !readOnly;
