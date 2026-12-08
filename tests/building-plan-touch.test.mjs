@@ -19,6 +19,17 @@ const contains = (point, polygon) => {
     sides.every((value) => value <= 1e-6)
   );
 };
+// The first room's face on the wall it shares with the second room.
+const sharedFace = (scene) =>
+  scene.walls.find(
+    (w) =>
+      w.roomId === scene.rooms[0].id &&
+      scene.walls.some(
+        (other) =>
+          other.roomId === scene.rooms[1].id &&
+          other.physicalWallId === w.physicalWallId,
+      ),
+  );
 
 function fixture(shared = false) {
   const { buildingPlanMeta } = expandBuildingPlanSchema({
@@ -41,23 +52,13 @@ function fixture(shared = false) {
     floorId,
     rectangle: { x: 0, y: 0, width: 5, height: 4 },
   });
-  if (shared) {
+  // One wall thickness apart: the rooms share a wall where they face each other.
+  if (shared)
     session.apply({
       type: "create_room",
       floorId,
       rectangle: { x: 3, y: 4.2, width: 5, height: 4 },
     });
-    const floor = session.getSnapshot().floors[0];
-    assert.equal(
-      session.apply({
-        type: "bind_faces",
-        floorId,
-        referenceFaceId: floor.rooms[0].faces[2].id,
-        faceId: floor.rooms[1].faces[0].id,
-      }).status,
-      "applied",
-    );
-  }
   let record = writeBuildingPlanRecord({ meta, plan: session.getSnapshot() });
   let commits = 0,
     focused = 0;
@@ -346,13 +347,22 @@ test("touch jog creation shares the existing adjacent physical wall with one thi
   assert.equal(f.commits(), 1);
 });
 
-test("touch room detachment trims the unbound stationary wall extent", async () => {
+// Moving the first room 10 m away retires the shared wall: each room's remainder keeps its id
+// and stretches to its own room's edge.
+test("touch room detachment retires the shared wall and stretches each remainder to its room's edge", async () => {
   const f = fixture(true),
     initial = f.controller.getSnapshot();
   f.controller.setEditingPolicy({ snapping: false, edgeAutoPan: false });
-  const wallId = initial.walls.find(
-    (w) => w.roomId === initial.rooms[0].id && w.index === 2,
-  ).physicalWallId;
+  const sharedId = sharedFace(initial).physicalWallId;
+  const remainderId = (roomId, y) =>
+    initial.walls.find(
+      (w) =>
+        w.roomId === roomId &&
+        w.physicalWallId !== sharedId &&
+        w.points.every((p) => p.y === y),
+    ).physicalWallId;
+  const movedId = remainderId(initial.rooms[0].id, 80);
+  const stationaryId = remainderId(initial.rooms[1].id, 84);
   f.touch.setViewport({ x: 0, y: 0, scale: 1 });
   f.touch.begin([{ x: 40, y: 40 }]);
   f.touch.move([{ x: -160, y: 40 }]);
@@ -361,8 +371,13 @@ test("touch room detachment trims the unbound stationary wall extent", async () 
     meta: f.controller.meta,
     record: f.record(),
   });
-  const wall = plan.floors[0].walls.find((w) => w.id === wallId);
-  assert.deepEqual([wall.segments[0].start.x, wall.segments[0].end.x], [8, 3]);
+  const span = (id) => {
+    const [segment] = plan.floors[0].walls.find((w) => w.id === id).segments;
+    return [segment.start.x, segment.end.x].sort((a, b) => a - b);
+  };
+  assert.equal(plan.floors[0].walls.some((w) => w.id === sharedId), false);
+  assert.deepEqual(span(stationaryId), [3, 8]);
+  assert.deepEqual(span(movedId), [-10, -5]);
   assert.equal(f.commits(), 1);
 });
 
@@ -435,10 +450,7 @@ test("touch moves only a cut partition portion and magnetically straightens it b
 
 test("touch selects the active room projection at the centre of a thick shared opening", async () => {
   const f = fixture(true);
-  const initial = f.controller.getSnapshot();
-  const face = initial.walls.find(
-    (wall) => wall.roomId === initial.rooms[0].id && wall.index === 2,
-  );
+  const face = sharedFace(f.controller.getSnapshot());
   await f.controller.createDoor(face.id, { startRatio: 0.2, width: 0.9 });
   const scene = f.controller.getSnapshot();
   assert.equal(scene.physicalOpenings.length, 1);
@@ -619,13 +631,9 @@ test("touch snapping and edge pan can be disabled independently", async () => {
 for (const remove of [false, true])
   test(`touch opening cut confirms only on release and ${remove ? "removes" : "preserves"} the opening`, async () => {
     const f = fixture(true);
-    const first = f.controller.getSnapshot().rooms[0];
-    const face = f.controller
-      .getSnapshot()
-      .walls.find(
-        (w) =>
-          w.roomId === first.id && w.points[0].y === 80 && w.points[1].y === 80,
-      );
+    // The door sits on the shared wall; moving the second room 1 m right shortens that wall
+    // under it.
+    const face = sharedFace(f.controller.getSnapshot());
     await f.controller.createDoor(face.id, { startRatio: 0.1, width: 0.9 });
     let prompts = 0;
     f.controller.confirmOpeningRemoval = () => {

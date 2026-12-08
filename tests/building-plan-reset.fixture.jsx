@@ -38,7 +38,7 @@ function fixture() {
     },
   };
   const meta = expandBuildingPlanSchema(schema).buildingPlanMeta[0];
-  const session = createBuildingPlanSession({ properties: meta.properties, derivedCommands: true });
+  const session = createBuildingPlanSession({ properties: meta.properties });
   const floorId = session.apply({
     type: 'create_floor',
     values: {
@@ -97,7 +97,6 @@ async function openSharedWall(FormRenderer) {
       schema={schema}
       mode="edit"
       repeatableEntryMode="edit"
-      buildingPlanDerivedCommands
       initialSnapshot={{ raw_values: {}, repeatable: record.repeatable }}
       engineOptions={{ events: { recordKind: 'existing' }, diagnostics: { console: false } }}
     />

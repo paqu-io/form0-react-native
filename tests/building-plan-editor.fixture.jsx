@@ -462,36 +462,29 @@ export function runBuildingPlanEditorTests(FormRenderer) {
       spy.mockRestore();
     }
   });
-  // Removing a room's boundary wall row: the derived core refuses (K1); today's engine allows it.
-  for (const derived of [false, true])
-    it(`Native BuildingPlan edits run on the ${derived ? 'derived core' : 'current engine'} the host asks for`, async () => {
-      const { schema, record } = fixture(true);
-      render(
-        <FormRenderer
-          schema={schema}
-          mode="edit"
-          repeatableEntryMode="edit"
-          buildingPlanDerivedCommands={derived}
-          initialSnapshot={{ raw_values: {}, repeatable: record.repeatable }}
-          engineOptions={{ events: { recordKind: 'existing' }, diagnostics: { console: false } }}
-        />
-      );
-      for (let level = 0; level < 2; level++)
-        fireEvent.click(await screen.findByRole('button', { name: 'View', exact: true }));
-      fireEvent.click((await listRows('Floors'))[0]);
-      const rooms = screen.getByText('Rooms', { exact: true }).closest('div').parentElement;
-      fireEvent.click(within(rooms).getByRole('button', { name: 'View', exact: true }));
-      fireEvent.click((await listRows('Rooms')).at(-1));
-      const walls = (await screen.findByText('Walls', { exact: true })).closest('div').parentElement;
-      fireEvent.click(within(walls).getByRole('button', { name: 'View', exact: true }));
-      await listRows('Walls');
-      // The last wall row's trash button (role queries see only the screen on top).
-      fireEvent.click(screen.getAllByRole('button', { name: /^Remove / }).at(-1));
-      const refusal = /boundary walls follow its outline/;
-      if (derived) expect(await screen.findByText(refusal)).toBeTruthy();
-      else {
-        await screen.findAllByText('Remove', { exact: true });
-        expect(screen.queryByText(refusal)).toBeNull();
-      }
-    });
+  // Removing a room's boundary wall row is refused (K1): the room's outline keeps its walls.
+  it('Native BuildingPlan refuses removing a room\'s boundary wall row', async () => {
+    const { schema, record } = fixture(true);
+    render(
+      <FormRenderer
+        schema={schema}
+        mode="edit"
+        repeatableEntryMode="edit"
+        initialSnapshot={{ raw_values: {}, repeatable: record.repeatable }}
+        engineOptions={{ events: { recordKind: 'existing' }, diagnostics: { console: false } }}
+      />
+    );
+    for (let level = 0; level < 2; level++)
+      fireEvent.click(await screen.findByRole('button', { name: 'View', exact: true }));
+    fireEvent.click((await listRows('Floors'))[0]);
+    const rooms = screen.getByText('Rooms', { exact: true }).closest('div').parentElement;
+    fireEvent.click(within(rooms).getByRole('button', { name: 'View', exact: true }));
+    fireEvent.click((await listRows('Rooms')).at(-1));
+    const walls = (await screen.findByText('Walls', { exact: true })).closest('div').parentElement;
+    fireEvent.click(within(walls).getByRole('button', { name: 'View', exact: true }));
+    await listRows('Walls');
+    // The last wall row's trash button (role queries see only the screen on top).
+    fireEvent.click(screen.getAllByRole('button', { name: /^Remove / }).at(-1));
+    expect(await screen.findByText(/boundary walls follow its outline/)).toBeTruthy();
+  });
 }
