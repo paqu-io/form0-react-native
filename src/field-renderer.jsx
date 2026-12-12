@@ -24,6 +24,9 @@ export function FieldRenderer({
   onKeyDown,
   onFocus,
   eventInteractions,
+  // A choice's Other box left: (dataName). Plan entries save their row then, as when a text
+  // field is left; the authors' blur event is not sent (2026-12-12).
+  onFinishTyping = null,
   inputRef,
   showError = true,
   // Building plan fields only. All optional and presentational.
@@ -298,6 +301,11 @@ export function FieldRenderer({
       onKeyDown={onKeyDown}
       readOnly={readOnly}
       inputProps={inputProps}
+      {...(onFinishTyping &&
+      field.allow_other &&
+      ['SingleChoiceField', 'MultiChoiceField'].includes(field.type)
+        ? { onOtherBlur: () => onFinishTyping(field.data_name) }
+        : {})}
     />
   );
 

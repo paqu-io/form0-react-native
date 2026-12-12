@@ -22,7 +22,16 @@ function mapChoice(field, value) {
   return value ? { value } : null;
 }
 
-export function SingleChoiceFieldComponent({ field, value, onChange, readOnly, inputProps = {} }) {
+// onOtherBlur: the Other box left (a plan entry saves its row then, as for a text field;
+// 2026-12-12).
+export function SingleChoiceFieldComponent({
+  field,
+  value,
+  onChange,
+  readOnly,
+  inputProps = {},
+  onOtherBlur,
+}) {
   const presentation = useBuildingPlanPresentation();
   const { theme } = useTheme();
   const { readOnly: _ignoredReadOnly, required: _ignoredRequired, ...restInputProps } = inputProps;
@@ -109,6 +118,7 @@ export function SingleChoiceFieldComponent({ field, value, onChange, readOnly, i
           <TextInput
             value={otherValue || ''}
             onChangeText={handleOtherChange}
+            onBlur={onOtherBlur}
             editable={!readOnly}
             placeholder="Please specify..."
             placeholderTextColor={theme.color.placeholder}
@@ -220,6 +230,7 @@ export function SingleChoiceFieldComponent({ field, value, onChange, readOnly, i
             <TextInput
               value={otherValue || ''}
               onChangeText={handleOtherChange}
+              onBlur={onOtherBlur}
               editable={!readOnly}
               placeholder="Please specify..."
               placeholderTextColor={theme.color.placeholder}

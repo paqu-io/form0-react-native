@@ -2366,6 +2366,7 @@ function FormRendererContent({
               labelWidthPercent={labelWidthPercent}
               onFocus={onFieldFocus}
               eventInteractions={controller?.eventInteraction}
+              onFinishTyping={controller?.finishTyping}
               inputRef={
                 dataName && typeof registerFieldInput === 'function'
                   ? (node) => registerFieldInput(dataName, node, fieldReadOnly)
@@ -4138,6 +4139,13 @@ function RepeatableEditorScreen({
             () => {}
           );
       },
+      // A choice's Other box left: the plan takes what was typed, as when a text field is left;
+      // choices send no blur event, here as elsewhere (2026-12-12).
+      finishTyping: screen.buildingPlan
+        ? (name) => {
+            if (!cancelPlanBlur.current) completePlanRowRef.current?.(name);
+          }
+        : null,
       repeatableMetadata,
       addInstance: addRepeatableInstance,
       updateInstance: updateRepeatableInstance,
