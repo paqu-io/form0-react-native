@@ -86,6 +86,12 @@ import {
   buildingPlanRowTitle,
 } from 'form0-core';
 import { BuildingPlanCanvas } from './building-plan/canvas.jsx';
+import {
+  NewerPlanPanel,
+  findNewerPlan,
+  newerPlanDialog,
+  useNewerPlanAtOpen,
+} from './building-plan/newer-plan.jsx';
 import { ControlTextInput } from './control-input.jsx';
 import { KeyboardFormScrollView, useKeyboardAwareScroll } from './keyboard-aware-scroll.jsx';
 import { pickOwnedValues } from './utils/value-updates.js';
@@ -802,8 +808,14 @@ function FormRendererContent({
   );
   const eventDispatchRef = useRef(null);
   const managedSaveBusyRef = useRef(false);
+  // A record holding a plan saved by a newer version of the app opens read-only, with a dialog
+  // saying why, once each time it opens (step 6, 2, unit 7).
+  const newerPlan = useNewerPlanAtOpen(schema, initialSnapshot);
+  useEffect(() => {
+    if (newerPlan) requestMessageBox(newerPlanDialog(newerPlan));
+  }, [newerPlan, requestMessageBox]);
   // Interaction mode changes retain the same editor and lifecycle session.
-  const normalizedInitialMode = modeProp === 'readonly' ? 'readonly' : 'edit';
+  const normalizedInitialMode = modeProp === 'readonly' || newerPlan ? 'readonly' : 'edit';
   const [interactionMode, setInteractionMode] = useState(normalizedInitialMode);
   const effectiveEngineOptions = useMemo(
     () => ({
@@ -866,11 +878,10 @@ function FormRendererContent({
   const [hasChanges, setHasChanges] = useState(false);
   const validationNavigateRef = useRef(null);
 
-  // Sync interaction mode when prop changes
+  // Sync interaction mode when prop changes (a record holding a newer plan stays read-only)
   useEffect(() => {
-    const nextMode = modeProp === 'readonly' ? 'readonly' : 'edit';
-    setInteractionMode(nextMode);
-  }, [modeProp]);
+    setInteractionMode(normalizedInitialMode);
+  }, [normalizedInitialMode]);
 
   // Detect changes by comparing current values to initial values
   useEffect(() => {
@@ -2858,6 +2869,8 @@ function FormRendererContent({
     const floorInfo =
       planMeta &&
       repeatableMetadata.byPreferredKey?.get(planMeta.repeatablesByNodeKey.floors.preferredKey);
+    // A plan saved by a newer version: its message in the canvas's place, no Floors list.
+    const newerInPlan = planMeta ? findNewerPlan([planMeta], repeatableState) : null;
 
     const renderOptions = {
       state: { values, visible, required, read_only, errors },
@@ -2893,7 +2906,8 @@ function FormRendererContent({
         contentContainerStyle={{ padding: 16 }}
         style={{ backgroundColor: theme.color.background }}
       >
-        {planMeta?.version === 2 && (
+        {newerInPlan && <NewerPlanPanel newer={newerInPlan} />}
+        {!newerInPlan && planMeta?.version === 2 && (
           <BuildingPlanCanvas
             onMessageBox={requestMessageBox}
             meta={planMeta}
@@ -2930,7 +2944,7 @@ function FormRendererContent({
             }}
           />
         )}
-        {activeSectionBody || renderElements(elements, renderOptions)}
+        {newerInPlan ? null : activeSectionBody || renderElements(elements, renderOptions)}
       </KeyboardFormScrollView>
     );
   };
@@ -3042,6 +3056,7 @@ function FormRendererContent({
                   requestCancel={typeof onRequestClose === 'function' ? requestCancel : undefined}
                   handlePrimaryAction={hasPrimaryAction ? handlePrimaryAction : undefined}
                   enterEditMode={enterEditMode}
+                  editBlocked={Boolean(newerPlan)}
                   canPrimaryAction={canPrimaryAction}
                   primaryActionMode={primaryActionMode}
                   primaryActionLabel={resolvedPrimaryActionLabel}
@@ -3088,6 +3103,7 @@ function FormRendererInner({
   requestCancel,
   handlePrimaryAction,
   enterEditMode,
+  editBlocked = false,
   canPrimaryAction,
   primaryActionMode,
   primaryActionLabel,
@@ -3139,11 +3155,14 @@ function FormRendererInner({
     }
 
     if (isReadOnly && typeof enterEditMode === 'function') {
+      // A newer plan (unit 7): Edit stays in its place, disabled; the dialog said why.
       rightAction = {
         id: 'enter-edit-mode',
         label: 'Edit',
         variant: 'edit',
+        // The button ignores a press while disabled (`form-action-button.jsx`).
         onPress: enterEditMode,
+        disabled: editBlocked,
       };
       return { leftAction, rightAction, secondaryRightAction };
     }
@@ -3163,6 +3182,7 @@ function FormRendererInner({
     return { leftAction, rightAction, secondaryRightAction };
   }, [
     canPrimaryAction,
+    editBlocked,
     enterEditMode,
     handlePrimaryAction,
     isNestedDrilldownPage,
