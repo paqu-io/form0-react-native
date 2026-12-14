@@ -81,7 +81,8 @@ export function FieldRenderer({
       <View style={{ marginBottom: 16 }}>
         <View style={styles.labelRow}>
           <Text style={{ fontWeight: theme.fontWeight.medium, color: theme.color.label, flex: 1 }}>
-            {field.label} {required ? '*' : ''}
+            {field.label}{' '}
+            {required ? <Text style={{ color: theme.color.error }}>*</Text> : ''}
           </Text>
         </View>
         <Text style={{ color: theme.color.error }}>Unsupported field type: {field.type}</Text>
@@ -156,7 +157,9 @@ export function FieldRenderer({
           fontSize: theme.fontSize.base,
         }}
       >
-        {label} {required ? '*' : ''}
+        {label}{' '}
+        {/* A required field's asterisk in the form's validation red (2026-12-14). */}
+        {required ? <Text style={{ color: theme.color.error }}>*</Text> : ''}
       </Text>
       {labelTag ? (
         <View
