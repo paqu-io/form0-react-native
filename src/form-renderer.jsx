@@ -3594,6 +3594,8 @@ const PLAN_SOURCE_LABELS = {
   floor: 'Floor default',
   room: 'Room default',
   physical_wall: 'This wall',
+  // A side's own answer, on the room's side or the exterior alike (2026-12-13, as the web).
+  wall_face: 'This side',
   room_face: 'This room side',
   construction_segment: 'This wall portion',
   schema: 'Form default',
@@ -3611,11 +3613,13 @@ function buildingPlanFieldPresentation(planField, readOnly, controller) {
       ? 'Opposite face'
       : !planField.source
         ? null
-        : planField.scope !== 'physical_wall'
+        : planField.scope === 'wall_face'
           ? 'Room side'
-          : planField.sharedWith?.length
-            ? 'Shared wall'
-            : 'Whole wall';
+          : planField.scope !== 'physical_wall'
+            ? null // A room's own field (its elevation) sits on no side (2026-12-13).
+            : planField.sharedWith?.length
+              ? 'Shared wall'
+              : 'Whole wall';
   if (!planField.source) return labelTag ? { labelTag } : null;
   const { mode, scope } = planField.source;
   const canReset = planField.inheritable && mode === 'override' && !readOnly;

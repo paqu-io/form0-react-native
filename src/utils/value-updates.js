@@ -63,13 +63,23 @@ export function normalizeUpdates(fields, updates, mode = 'edit') {
   );
 }
 
+// The fields whose values only the engine writes (core's `assertWritableField` refuses them).
+const ENGINE_WRITTEN = new Set(['CalculatedField', 'LabelField', 'TitleField']);
+
 /**
- * The entries of `values` whose fields `fields` owns. A BuildingPlan row copied into its screen's
+ * The entries of `values` whose fields `fields` owns, but not the
+ * fields only the engine writes (a calculated field). A BuildingPlan row copied into its screen's
  * engine may carry other keys (rows saved with container keys); only the screen's fields are copied.
  * @param {Map<string, object> | null | undefined} fields
  * @param {Record<string, unknown> | null | undefined} values
  * @returns {Record<string, unknown>}
  */
 export function pickOwnedValues(fields, values) {
-  return Object.fromEntries(Object.entries(values || {}).filter(([name]) => fields?.has(name)));
+  return Object.fromEntries(
+    Object.entries(values || {}).filter(
+      ([name]) =>
+        fields?.has(name) &&
+        !ENGINE_WRITTEN.has((fields.get(name)?.field ?? fields.get(name))?.type)
+    )
+  );
 }

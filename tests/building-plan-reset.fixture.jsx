@@ -16,7 +16,30 @@ const name = (label) => ({ choice: [{ value: label.toLowerCase(), label }], othe
  * Bedroom (3 m) and Kitchen (2.5 m) sharing Bedroom's east wall W2, whose height is the wall's
  * own 3 m (chosen by the shared-value question).
  */
-function fixture() {
+// A wall side's own note: an author's field, answered on its side and inheriting nothing.
+const WALL_NOTE = {
+  type: 'TextField',
+  key: 'wall_note',
+  data_name: 'wall_note',
+  label: 'Wall note',
+  display: 'default',
+  description: null,
+  description_mode: null,
+  required: false,
+  required_conditions: null,
+  visible: true,
+  visible_conditions: null,
+  read_only: false,
+  read_only_conditions: null,
+  default_value: null,
+  pattern: null,
+  pattern_description: null,
+  supporting_image: false,
+  supporting_image_path: null,
+  supporting_image_display: null,
+};
+
+function fixture({ sideNote = false } = {}) {
   const schema = {
     form: {
       name: 'Building',
@@ -32,7 +55,7 @@ function fixture() {
           visible_conditions: null,
           read_only: false,
           read_only_conditions: null,
-          node_overrides: null,
+          node_overrides: sideNote ? { walls: { extra_elements: [WALL_NOTE] } } : null,
         },
       ],
     },
@@ -73,6 +96,23 @@ function fixture() {
   const { requestId } = asked.uiOperations[0].params;
   const applied = session.resolveUIRequest(requestId, { value: 'candidate:0' });
   if (applied.status !== 'applied') throw new Error(JSON.stringify(applied.issues));
+  // Bedroom's side of its first wall noted.
+  if (sideNote) {
+    const bedroom = session.getSnapshot().floors[0].rooms[0];
+    const face = bedroom.faces[0];
+    const set = session.apply({
+      type: 'set_property',
+      floorId,
+      nodeKey: 'walls',
+      scope: 'wall_face',
+      property: 'wall_note',
+      value: 'Damp',
+      wallId: face.wallId,
+      faceId: face.id,
+      activeRoomId: bedroom.id,
+    });
+    if (set.status !== 'applied') throw new Error(JSON.stringify(set.issues));
+  }
   const record = writeBuildingPlanRecord({ meta, plan: session.getSnapshot() });
   return { schema, record };
 }
@@ -89,9 +129,9 @@ function listRows(label) {
   );
 }
 
-/** Opens Bedroom's shared east wall (its second wall row) and returns its reset button. */
-async function openSharedWall(FormRenderer) {
-  const { schema, record } = fixture();
+/** Opens Bedroom's wall row `row` of a fixture made with `options`. */
+async function openWall(FormRenderer, { row, ...options }) {
+  const { schema, record } = fixture(options);
   render(
     <FormRenderer
       schema={schema}
@@ -109,7 +149,12 @@ async function openSharedWall(FormRenderer) {
   fireEvent.click((await listRows('Rooms'))[0]);
   const walls = (await screen.findByText('Walls', { exact: true })).closest('div').parentElement;
   fireEvent.click(within(walls).getByRole('button', { name: 'View', exact: true }));
-  fireEvent.click((await listRows('Walls'))[1]);
+  fireEvent.click((await listRows('Walls'))[row]);
+}
+
+/** Opens Bedroom's shared east wall (its second wall row) and returns its reset button. */
+async function openSharedWall(FormRenderer) {
+  await openWall(FormRenderer, { row: 1 });
   return screen.findByText('Reset to inheritance');
 }
 
@@ -125,6 +170,38 @@ export function runBuildingPlanResetTests(FormRenderer) {
     fireEvent.click(screen.getByText('Kitchen: 2.5 m'));
     await waitFor(() => expect(screen.queryByText(/is shared by Bedroom and Kitchen/)).toBeNull());
     await waitFor(() => expect(screen.getByDisplayValue('2.5')).toBeTruthy());
+  });
+
+  // A room's own field following the floor (its elevation) sits on no side (2026-12-13): its
+  // source shows, without the "Room side" tag a wall side's field has.
+  it('Native shows no side tag on a room’s own fields', async () => {
+    const { schema, record } = fixture();
+    render(
+      <FormRenderer
+        schema={schema}
+        mode="edit"
+        repeatableEntryMode="edit"
+        initialSnapshot={{ raw_values: {}, repeatable: record.repeatable }}
+        engineOptions={{ events: { recordKind: 'existing' }, diagnostics: { console: false } }}
+      />
+    );
+    for (let level = 0; level < 2; level++)
+      fireEvent.click(await screen.findByRole('button', { name: 'View', exact: true }));
+    fireEvent.click((await listRows('Floors'))[0]);
+    const rooms = screen.getByText('Rooms', { exact: true }).closest('div').parentElement;
+    fireEvent.click(within(rooms).getByRole('button', { name: 'View', exact: true }));
+    fireEvent.click((await listRows('Rooms'))[0]);
+    await screen.findByText('Walls', { exact: true });
+    expect(screen.getAllByText('Floor default').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Room side')).toBeNull();
+  });
+
+  // A side's own answer: core names its source `wall_face`, which showed as such (2026-12-13).
+  it('Native names a side’s own answer as set on this side', async () => {
+    await openWall(FormRenderer, { row: 0, sideNote: true });
+    await screen.findByText('Wall note');
+    expect(screen.queryByText('wall_face')).toBeNull();
+    expect(screen.getAllByText('This side').length).toBeGreaterThan(0);
   });
 
   it('Native cancelling the question leaves the wall as it was', async () => {
