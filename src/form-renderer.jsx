@@ -2367,7 +2367,12 @@ function FormRendererContent({
             }
           >
             <FieldRenderer
-              {...buildingPlanFieldPresentation(planField, fieldReadOnly, controller)}
+              {...buildingPlanFieldPresentation(
+                planField,
+                fieldReadOnly,
+                controller,
+                buildingPlanPresentation
+              )}
               field={field}
               value={fieldValue}
               readOnly={fieldReadOnly}
@@ -3590,44 +3595,27 @@ function NavigationSectionTree({ sections = [], activeSectionId = null, onSelect
   );
 }
 
-const PLAN_SOURCE_LABELS = {
-  floor: 'Floor default',
-  room: 'Room default',
-  physical_wall: 'This wall',
-  // A side's own answer, on the room's side or the exterior alike (2026-12-13, as the web).
-  wall_face: 'This side',
-  room_face: 'This room side',
-  construction_segment: 'This wall portion',
-  schema: 'Form default',
-};
-
 // How a building plan field presents its position and the source of its value: a tag after
-// the label, and inside the control either the source or the reset button.
-function buildingPlanFieldPresentation(planField, readOnly, controller) {
+// the label, and inside the control the inherited source or the reset button, as core words them
+// in the plan's language (`presentation.fieldTag`, `fieldSource`, G35, 2026-12-15, as the web).
+// "Shared wall" opens its note, as on the web (aligned 2026-12-15).
+function buildingPlanFieldPresentation(planField, readOnly, controller, presentation) {
   if (!planField) return null;
-  // A whole-wall field: "Shared wall" when other rooms share the wall, else "Whole wall"
-  // (2026-11-23, as the web; its note there comes with step 5).
-  const labelTag = planField.outside
-    ? 'Exterior'
-    : planField.opposite
-      ? 'Opposite face'
-      : !planField.source
-        ? null
-        : planField.scope === 'wall_face'
-          ? 'Room side'
-          : planField.scope !== 'physical_wall'
-            ? null // A room's own field (its elevation) sits on no side (2026-12-13).
-            : planField.sharedWith?.length
-              ? 'Shared wall'
-              : 'Whole wall';
-  if (!planField.source) return labelTag ? { labelTag } : null;
-  const { mode, scope } = planField.source;
-  const canReset = planField.inheritable && mode === 'override' && !readOnly;
+  const labelTag = presentation.fieldTag(planField);
+  const source = presentation.fieldSource(planField, { readOnly });
+  if (!labelTag && !source) return null;
   return {
     labelTag,
-    sourceMode: mode === 'inherit' ? 'inherit' : 'override',
-    sourceLabel: PLAN_SOURCE_LABELS[scope] || scope,
-    onResetSource: canReset ? () => controller.resetBuildingPlanProperty(planField.dataName) : null,
+    labelTagNote: presentation.fieldNote(planField),
+    ...(source && {
+      sourceMode: source.mode,
+      sourceLabel: source.label,
+      sourceDescription: source.description,
+      onResetSource:
+        source.mode === 'reset'
+          ? () => controller.resetBuildingPlanProperty(planField.dataName)
+          : null,
+    }),
   };
 }
 

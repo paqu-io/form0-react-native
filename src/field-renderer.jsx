@@ -1,7 +1,7 @@
 import { useBuildingPlanPresentation } from './building-plan/presentation.jsx';
 import React, { useState, useCallback, useMemo } from 'react';
 import { View, Pressable } from 'react-native';
-import { Info, ImageIcon } from 'lucide-react-native';
+import { Info, ImageIcon, Columns2, Link2, RotateCcw } from 'lucide-react-native';
 import { useFieldRegistry } from './field-registry-context.jsx';
 import { useTheme } from './theme-context.jsx';
 import { useImageResolver } from './image-resolver-context.jsx';
@@ -29,11 +29,14 @@ export function FieldRenderer({
   onFinishTyping = null,
   inputRef,
   showError = true,
-  // Building plan fields only. All optional and presentational.
+  // Building plan fields only. All optional and presentational; the words are core's, in the
+  // plan's language (G35, 2026-12-15).
   labelTag = null, // where the field sits, e.g. "Room side"
-  sourceMode = null, // 'inherit' | 'override'
-  sourceLabel = null, // e.g. "Floor default" or "This wall"
-  onResetSource = null, // present when an overridden value can return to the inherited one
+  labelTagNote = null, // { title, body }: a shared wall's note; the tag opens it
+  sourceMode = null, // 'inherit' (the source, e.g. "Floor default") | 'reset' (Reset)
+  sourceLabel = null, // the source's name, or Reset's
+  sourceDescription = null, // e.g. "Inherited: Floor default", "Reset to inheritance"
+  onResetSource = null, // returns an overridden value to the inherited one
 }) {
   const presentation = useBuildingPlanPresentation();
   field = presentation.field(field);
@@ -41,6 +44,7 @@ export function FieldRenderer({
   const { theme } = useTheme();
   const resolveImage = useImageResolver();
   const [isDescriptionOpen, setDescriptionOpen] = useState(false);
+  const [isTagNoteOpen, setTagNoteOpen] = useState(false);
   const [isImageOpen, setImageOpen] = useState(false);
 
   const FieldComponent = registry.getFieldComponent(field.type);
@@ -161,27 +165,39 @@ export function FieldRenderer({
         {/* A required field's asterisk in the form's validation red (2026-12-14). */}
         {required ? <Text style={{ color: theme.color.error }}>*</Text> : ''}
       </Text>
-      {labelTag ? (
-        <View
-          style={{
-            paddingHorizontal: 6,
-            paddingVertical: 1,
-            borderRadius: 5,
-            backgroundColor: theme.color.fillPress,
-          }}
+      {/* Where the field sits: plain muted words after the label (G35, style C). A shared wall's
+          tag opens its note, as on the web: here in the sheet field help uses. */}
+      {labelTag && labelTagNote ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${labelTag}: ${labelTagNote.title}`}
+          onPress={() => setTagNoteOpen(true)}
+          hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
         >
+          <Columns2 size={12} strokeWidth={2.4} color={theme.color.description} />
           <Text
             style={{
               color: theme.color.description,
-              fontSize: 10,
-              fontWeight: theme.fontWeight.semibold,
-              letterSpacing: 0.4,
-              textTransform: 'uppercase',
+              fontSize: 12,
+              fontWeight: theme.fontWeight.medium,
+              textDecorationLine: 'underline',
+              textDecorationStyle: 'dotted',
             }}
           >
             {labelTag}
           </Text>
-        </View>
+        </Pressable>
+      ) : labelTag ? (
+        <Text
+          style={{
+            color: theme.color.description,
+            fontSize: 12,
+            fontWeight: theme.fontWeight.medium,
+          }}
+        >
+          {labelTag}
+        </Text>
       ) : null}
       {labelControls}
     </View>
@@ -206,57 +222,66 @@ export function FieldRenderer({
       <SupportingImageFigure source={resolvedImageSource} label={label} onOpen={openImage} />
     ) : null;
 
-  // Where a building plan value comes from: a tag naming the source while inherited, the
-  // reset button once the value is set on the row. Inside text and number controls; under
-  // the others.
-  const sourceInside = Boolean(sourceMode) && ['TextField', 'NumericField'].includes(field.type);
-  const sourceNode = !sourceMode ? null : sourceMode === 'override' && onResetSource ? (
-    <Pressable
-      accessibilityRole="button"
-      onPress={onResetSource}
-      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-      style={({ pressed }) => ({
-        minHeight: 34,
-        paddingHorizontal: 10,
-        justifyContent: 'center',
-        borderRadius: 6,
-        borderWidth: 1,
-        borderColor: theme.color.borderStrong,
-        backgroundColor: pressed ? theme.color.fillPress : theme.color.background,
-      })}
-    >
-      <Text
+  // Where a building plan value comes from, only where it isn't obvious (G35): a tag naming the
+  // source while inherited, the reset button once the value is set on the row with one behind
+  // it; nothing when nothing is behind it. Inside text and number controls; under the others.
+  const sourceInside =
+    ['inherit', 'reset'].includes(sourceMode) && ['TextField', 'NumericField'].includes(field.type);
+  const sourceNode =
+    sourceMode === 'reset' && onResetSource ? (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={sourceDescription || undefined}
+        onPress={onResetSource}
+        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+        style={({ pressed }) => ({
+          minHeight: 34,
+          paddingHorizontal: 10,
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 4,
+          borderRadius: 6,
+          borderWidth: 1,
+          borderColor: theme.color.borderStrong,
+          backgroundColor: pressed ? theme.color.fillPress : theme.color.background,
+        })}
+      >
+        <RotateCcw size={12} strokeWidth={2.4} color={theme.color.foreground} />
+        <Text
+          style={{
+            color: theme.color.foreground,
+            fontSize: 12,
+            fontWeight: theme.fontWeight.semibold,
+          }}
+        >
+          {sourceLabel}
+        </Text>
+      </Pressable>
+    ) : sourceMode === 'inherit' ? (
+      <View
+        accessibilityLabel={sourceDescription || undefined}
         style={{
-          color: theme.color.foreground,
-          fontSize: 12,
-          fontWeight: theme.fontWeight.semibold,
+          minHeight: 28,
+          paddingHorizontal: 8,
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 4,
+          borderRadius: 6,
+          backgroundColor: theme.color.fillPress,
         }}
       >
-        Reset to inheritance
-      </Text>
-    </Pressable>
-  ) : (
-    <View
-      accessibilityLabel={`${sourceMode === 'inherit' ? 'Inherited from' : 'Set on'} ${String(sourceLabel || '').toLowerCase()}`}
-      style={{
-        minHeight: 28,
-        paddingHorizontal: 8,
-        justifyContent: 'center',
-        borderRadius: 6,
-        backgroundColor: theme.color.fillPress,
-      }}
-    >
-      <Text
-        style={{
-          color: theme.color.description,
-          fontSize: 12,
-          fontWeight: theme.fontWeight.semibold,
-        }}
-      >
-        {sourceLabel}
-      </Text>
-    </View>
-  );
+        <Link2 size={12} strokeWidth={2.4} color={theme.color.description} />
+        <Text
+          style={{
+            color: theme.color.description,
+            fontSize: 12,
+            fontWeight: theme.fontWeight.semibold,
+          }}
+        >
+          {sourceLabel}
+        </Text>
+      </View>
+    ) : null;
 
   const inputProps = {
     name: field.data_name,
@@ -268,7 +293,8 @@ export function FieldRenderer({
     ...(sourceInside
       ? {
           style: {
-            paddingRight: sourceMode === 'override' && onResetSource ? 176 : 132,
+            // Room for the source by its label's length (translated ones run to 22 characters).
+            paddingRight: String(sourceLabel || '').length * 7 + 56,
             // An inherited value reads as linked, not typed. 'solid' is set explicitly: Android
             // keeps a removed dashed border when the value is overridden.
             ...(sourceMode === 'inherit' && !readOnly
@@ -348,6 +374,14 @@ export function FieldRenderer({
   // serves both display modes: the image button and a tap on the inline figure.
   const helpSheets = (
     <>
+      {labelTagNote ? (
+        <DescriptionSheet
+          visible={isTagNoteOpen}
+          onClose={() => setTagNoteOpen(false)}
+          title={labelTagNote.title}
+          description={labelTagNote.body}
+        />
+      ) : null}
       {hasDialogDescription ? (
         <DescriptionSheet
           visible={isDescriptionOpen}

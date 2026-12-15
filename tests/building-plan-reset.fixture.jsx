@@ -129,12 +129,13 @@ function listRows(label) {
   );
 }
 
-/** Opens Bedroom's wall row `row` of a fixture made with `options`. */
-async function openWall(FormRenderer, { row, ...options }) {
+/** Opens Bedroom's wall row `row` of a fixture made with `options`, in `locale`. */
+async function openWall(FormRenderer, { row, locale = 'en', ...options }) {
   const { schema, record } = fixture(options);
   render(
     <FormRenderer
       schema={schema}
+      locale={locale}
       mode="edit"
       repeatableEntryMode="edit"
       initialSnapshot={{ raw_values: {}, repeatable: record.repeatable }}
@@ -155,7 +156,10 @@ async function openWall(FormRenderer, { row, ...options }) {
 /** Opens Bedroom's shared east wall (its second wall row) and returns its reset button. */
 async function openSharedWall(FormRenderer) {
   await openWall(FormRenderer, { row: 1 });
-  return screen.findByText('Reset to inheritance');
+  const reset = await screen.findByRole('button', { name: 'Reset to inheritance' });
+  // Its words are core's (G35, 2026-12-15): "Reset", named in full for assistive technology.
+  expect(reset.textContent).toBe('Reset');
+  return reset;
 }
 
 export function runBuildingPlanResetTests(FormRenderer) {
@@ -196,12 +200,46 @@ export function runBuildingPlanResetTests(FormRenderer) {
     expect(screen.queryByText('Room side')).toBeNull();
   });
 
-  // A side's own answer: core names its source `wall_face`, which showed as such (2026-12-13).
-  it('Native names a side’s own answer as set on this side', async () => {
+  // The pills (G35, 2026-12-15): core words a field's tag and source, as on the web. The tags
+  // in pairs (Room side / Exterior side); a side's own answer with nothing behind it shows no
+  // chip ("This side" names only a free wall's side).
+  it('Native tags a wall’s sides in pairs and shows no chip for a side’s own answer', async () => {
     await openWall(FormRenderer, { row: 0, sideNote: true });
     await screen.findByText('Wall note');
+    expect(screen.getByDisplayValue('Damp')).toBeTruthy();
     expect(screen.queryByText('wall_face')).toBeNull();
-    expect(screen.getAllByText('This side').length).toBeGreaterThan(0);
+    expect(screen.queryByText('This side')).toBeNull();
+    expect(screen.getAllByText('Room side').length).toBeGreaterThan(0);
+    expect((await screen.findAllByText('Exterior side')).length).toBeGreaterThan(0);
+    expect(screen.queryByText('Exterior')).toBeNull();
+    expect(screen.queryByText('Opposite face')).toBeNull();
+  });
+
+  // Core decides Shared wall from the rooms on the wall's sides, the same on every platform. As on
+  // the web, the tag opens its note: here in the sheet field help uses (G35 alignment, 2026-12-15).
+  it('Native tags a shared wall’s whole-wall fields Shared wall, and opens its note', async () => {
+    await openSharedWall(FormRenderer);
+    expect(screen.queryByText('Whole wall')).toBeNull();
+    const tags = screen.getAllByRole('button', { name: /^Shared wall: / });
+    expect(tags.length).toBeGreaterThan(0);
+    expect(tags[0].textContent).toBe('Shared wall');
+    expect(screen.queryByText(/applies to Kitchen too/)).toBeNull();
+    fireEvent.click(tags[0]);
+    expect(
+      await screen.findByText(
+        'This wall stands between both rooms, so a value set here applies to Kitchen too.'
+      )
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(screen.queryByText(/applies to Kitchen too/)).toBeNull());
+  });
+
+  it('Native words the tags and sources in the plan’s language', async () => {
+    await openWall(FormRenderer, { row: 0, locale: 'fr' });
+    // Each waits: the exterior copies render after the room's.
+    for (const words of ['Côté pièce', 'Côté extérieur', 'Valeur du niveau'])
+      expect((await screen.findAllByText(words)).length).toBeGreaterThan(0);
+    expect(screen.queryByText('Room side')).toBeNull();
   });
 
   it('Native cancelling the question leaves the wall as it was', async () => {
@@ -215,7 +253,7 @@ export function runBuildingPlanResetTests(FormRenderer) {
       await waitFor(() =>
         expect(screen.queryByText(/is shared by Bedroom and Kitchen/)).toBeNull()
       );
-      expect(screen.getByText('Reset to inheritance')).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Reset to inheritance' })).toBeTruthy();
       // Screens stack, so other inputs show 3 m too: Kitchen's 2.5 m was not applied.
       expect(screen.queryByDisplayValue('2.5')).toBeNull();
       expect(errors).toEqual([]);
