@@ -357,7 +357,14 @@ function KeyboardToolbar({ keyboard, bottom, translateY }) {
  * The form's scroll view. Owns the keyboard state, so keyboard changes re-render only this
  * wrapper: the form passed as children is reused as is.
  */
-export function KeyboardFormScrollView({ keyboard, children, contentContainerStyle, style }) {
+export function KeyboardFormScrollView({
+  keyboard,
+  children,
+  contentContainerStyle,
+  style,
+  // Off while a plan question's sheet is open (G34): the canvas above it stays in place.
+  scrollEnabled = true,
+}) {
   const [view, setView] = useState({ visible: false, overlap: 0 });
   const [, refresh] = useReducer((count) => count + 1, 0);
 
@@ -450,6 +457,7 @@ export function KeyboardFormScrollView({ keyboard, children, contentContainerSty
     <View style={{ flex: 1 }}>
       <ScrollView
         ref={keyboard.scrollRef}
+        scrollEnabled={scrollEnabled}
         onScroll={keyboard.onScroll}
         scrollEventThrottle={16}
         keyboardShouldPersistTaps="handled"

@@ -1,6 +1,12 @@
 import { useBuildingPlanPresentation } from './presentation.jsx';
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { View, Pressable, PanResponder, TextInput, Alert } from "react-native";
+import {
+  AccessibilityInfo,
+  View,
+  Pressable,
+  PanResponder,
+  TextInput,
+} from "react-native";
 import Svg, {
   G,
   Polygon,
@@ -19,6 +25,13 @@ import {
 import { useTheme } from "../theme-context.jsx";
 import { Text } from "../typography.jsx";
 import { createBuildingPlanTouchController } from "./touch-controller.js";
+import { QuestionMarks } from "./question-marks.jsx";
+import { frameQuestionViewport, questionGesture } from "./question-view.js";
+import { moveViewport } from "./view-motion.js";
+
+// A question's close waits a moment, so one that follows at once (the next of an edit's
+// questions) keeps the view (G34).
+const QUESTION_CLOSE_MS = 220;
 
 const EMPTY = {
   floors: [],
@@ -83,6 +96,11 @@ export function BuildingPlanCanvas({
   onFocusRow,
   onAddFloor,
   onMessageBox,
+  // A plan question open on this canvas (G34): the dialog's alert, its sheet's top in window
+  // coordinates, and where the drawing area starts in the canvas (for the screen to scroll to it).
+  question = null,
+  questionTop = null,
+  onDrawingOffset,
 }) {
   const presentation = useBuildingPlanPresentation();
   const { theme } = useTheme();
@@ -114,32 +132,60 @@ export function BuildingPlanCanvas({
   const edgeFrame = useRef(null);
   const bounds = useRef({ width: 320, height: 320 });
   const pendingTouch = useRef(null);
+  const questionRef = useRef(question);
+  questionRef.current = question;
+  // The pan or pinch running while a question is open, and the view to go back to.
+  const questionPan = useRef(null);
+  const questionView = useRef(null);
+  const questionClose = useRef(null);
+  const drawing = useRef(null);
+  // The viewport's eased move, if one runs (`view-motion.js`), and whether the system asks for
+  // less motion.
+  const viewMotion = useRef(null);
+  const reduceMotion = useRef(false);
+  useEffect(() => {
+    AccessibilityInfo.isReduceMotionEnabled?.().then((reduced) => {
+      reduceMotion.current = reduced;
+    });
+    const change = AccessibilityInfo.addEventListener?.(
+      "reduceMotionChanged",
+      (reduced) => {
+        reduceMotion.current = reduced;
+      },
+    );
+    return () => change?.remove();
+  }, []);
+  const stopMotion = () => {
+    viewMotion.current?.stop();
+    viewMotion.current = null;
+  };
+  // Where the viewport rests: a running move's end, else the viewport itself.
+  const restingViewport = () =>
+    viewMotion.current?.running
+      ? viewMotion.current.target
+      : runtime.current?.touch.getViewport();
+  const moveTo = (target) => {
+    stopMotion();
+    const touch = runtime.current?.touch;
+    if (!touch) return;
+    viewMotion.current = moveViewport(touch, target, {
+      anchor: { x: bounds.current.width / 2, y: bounds.current.height / 2 },
+      reduced: reduceMotion.current,
+    });
+  };
   useEffect(() => {
     if (!meta) return;
     const controller = new BuildingPlanCanvasController({
       meta,
       managedTransactions: true,
       editingPolicy: EDITING_POLICY,
-      confirmOpeningRemoval: (issue) =>
-        new Promise((resolve) =>
-          Alert.alert(
-            "Opening conflict",
-            issue.message,
-            [
-              {
-                text: "Keep previous layout",
-                style: "cancel",
-                onPress: () => resolve(false),
-              },
-              {
-                text: "Keep position and remove",
-                style: "destructive",
-                onPress: () => resolve(true),
-              },
-            ],
-            { cancelable: true, onDismiss: () => resolve(false) },
-          ),
-        ),
+      // The door cut, core's question (G34): asked as the others, the edit shown done.
+      confirmOpeningRemoval: async (question) => {
+        const ask = current.current.onMessageBox;
+        if (typeof ask !== "function") return false;
+        const reply = await ask(question, { internal: true });
+        return reply?.value === "remove-openings";
+      },
       readRecord: () =>
         current.current.context?.editor.getRecord() || current.current.record,
       writeRecord: async (_next, { operation }) => {
@@ -213,6 +259,62 @@ export function BuildingPlanCanvas({
     runtime.current?.controller.syncFromState();
     runtime.current?.controller.emitUpdate();
   }, [record]);
+  // A plan question opens: the canvas shows what it names; answered, the view as it was.
+  useEffect(() => {
+    const active = runtime.current;
+    if (!active) return undefined;
+    if (question) {
+      clearTimeout(questionClose.current);
+      questionClose.current = null;
+      // Still going back after a question: the view to keep is where that move ends.
+      if (!questionView.current) questionView.current = restingViewport();
+      stopMotion();
+      active.touch.cancel();
+      active.controller.showQuestion(question.focus);
+      return undefined;
+    }
+    if (!questionView.current) return undefined;
+    questionClose.current = setTimeout(() => {
+      questionClose.current = null;
+      const view = questionView.current;
+      questionView.current = null;
+      questionPan.current = null;
+      runtime.current?.controller.clearQuestion();
+      if (view) moveTo(view);
+    }, QUESTION_CLOSE_MS);
+    return undefined;
+  }, [question]);
+  useEffect(
+    () => () => {
+      clearTimeout(questionClose.current);
+      stopMotion();
+    },
+    [],
+  );
+  // What it names sits in the part of the canvas above the sheet.
+  const questionMarks = question ? scene.question?.marks : null;
+  useEffect(() => {
+    if (!questionMarks?.length) return undefined;
+    const id = requestAnimationFrame(() => {
+      const frameIn = (height) => {
+        // From where a move already under way ends (framing again as the sheet settles).
+        const base = restingViewport();
+        if (!base) return;
+        moveTo(
+          frameQuestionViewport(questionMarks, base, {
+            width: bounds.current.width,
+            height,
+          }),
+        );
+      };
+      if (questionTop == null || !drawing.current?.measureInWindow)
+        return frameIn(320);
+      drawing.current.measureInWindow((_x, y) =>
+        frameIn(Math.max(0, Math.min(320, questionTop - y))),
+      );
+    });
+    return () => cancelAnimationFrame(id);
+  }, [questionMarks, questionTop]);
   const touches = (event) => {
     const raw = event.nativeEvent.touches?.length
       ? event.nativeEvent.touches
@@ -242,11 +344,32 @@ export function BuildingPlanCanvas({
       onPanResponderTerminationRequest: () => false,
       onShouldBlockNativeResponder: () => true,
       onPanResponderGrant: (event) => {
+        // A touch stops the viewport's move where it is.
+        stopMotion();
+        // A plan question open: a drag pans, a pinch zooms, nothing else (G34).
+        if (questionRef.current) {
+          questionPan.current = {
+            touches: touches(event),
+            viewport: runtime.current?.touch.getViewport(),
+          };
+          return;
+        }
         runtime.current?.touch.begin(touches(event));
         stopEdgePan();
         edgeFrame.current = requestAnimationFrame(panFrame);
       },
       onPanResponderMove: (event) => {
+        const pan = questionPan.current;
+        if (pan) {
+          const now = touches(event);
+          const touch = runtime.current?.touch;
+          if (!touch || !pan.viewport) return;
+          // A finger added or lifted: the gesture goes on from here.
+          if (now.length !== pan.touches.length)
+            questionPan.current = { touches: now, viewport: touch.getViewport() };
+          else touch.setViewport(questionGesture(pan, now));
+          return;
+        }
         pendingTouch.current = touches(event);
         if (frame.current == null)
           frame.current = requestAnimationFrame(() => {
@@ -255,6 +378,10 @@ export function BuildingPlanCanvas({
           });
       },
       onPanResponderRelease: (event) => {
+        if (questionPan.current) {
+          questionPan.current = null;
+          return;
+        }
         stopEdgePan();
         if (frame.current != null) cancelAnimationFrame(frame.current);
         frame.current = null;
@@ -263,6 +390,10 @@ export function BuildingPlanCanvas({
           .catch((error) => setIssues([{ message: error.message }]));
       },
       onPanResponderTerminate: () => {
+        if (questionPan.current) {
+          questionPan.current = null;
+          return;
+        }
         stopEdgePan();
         if (frame.current != null) cancelAnimationFrame(frame.current);
         frame.current = null;
@@ -301,36 +432,43 @@ export function BuildingPlanCanvas({
         height: String(selectedRoom.rect.height / 32),
       });
   }, [selectedRoom?.rect.width, selectedRoom?.rect.height, selectedRoom?.id]);
-  const button = (label, action, disabled = false, selected = false) => (
-    <Pressable
-      key={label}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled, selected }}
-      disabled={disabled}
-      onPress={action}
-      style={{
-        minWidth: 44,
-        minHeight: 44,
-        padding: 10,
-        borderWidth: 1,
-        borderColor: theme.color.border,
-        borderRadius: 6,
-        backgroundColor: selected
-          ? theme.color.section
-          : theme.color.background,
-        opacity: disabled ? 0.45 : 1,
-        justifyContent: "center",
-      }}
-    >
-      <Text style={{ color: theme.color.foreground }}>{label}</Text>
-    </Pressable>
-  );
+  // While a question is open the canvas's own buttons wait (G34).
+  const button = (label, action, unavailable = false, selected = false) => {
+    const disabled = unavailable || Boolean(question);
+    return (
+      <Pressable
+        key={label}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityState={{ disabled, selected }}
+        disabled={disabled}
+        onPress={action}
+        style={{
+          minWidth: 44,
+          minHeight: 44,
+          padding: 10,
+          borderWidth: 1,
+          borderColor: theme.color.border,
+          borderRadius: 6,
+          backgroundColor: selected
+            ? theme.color.section
+            : theme.color.background,
+          opacity: disabled ? 0.45 : 1,
+          justifyContent: "center",
+        }}
+      >
+        <Text style={{ color: theme.color.foreground }}>{label}</Text>
+      </Pressable>
+    );
+  };
   const point = (room, u, v) => ({
     x: room.rect.x + u * room.rect.width,
     y: room.rect.y + v * room.rect.height,
   });
-  const ghost = interaction.draft;
+  // While a question is open the selection is set aside on the plan (G34); the rows that edit it
+  // stay, waiting, so nothing below moves.
+  const shown = question ? null : interaction.selection;
+  const ghost = question ? null : interaction.draft;
   const roomLabels = new Map(
     scene.rooms.map((room) => [room.id, roomLabel(room, viewport.scale)]),
   );
@@ -374,27 +512,30 @@ export function BuildingPlanCanvas({
               ),
             readOnly || !context.editor.getState().canRedo,
           )}
-        {button("Zoom in", () =>
+        {button("Zoom in", () => {
+          stopMotion();
           runtime.current?.touch.setViewport({
             ...viewport,
             scale: Math.min(
               BUILDING_PLAN_ZOOM_LIMITS.max,
               viewport.scale * 1.25,
             ),
-          }),
-        )}
-        {button("Zoom out", () =>
+          });
+        })}
+        {button("Zoom out", () => {
+          stopMotion();
           runtime.current?.touch.setViewport({
             ...viewport,
             scale: Math.max(
               BUILDING_PLAN_ZOOM_LIMITS.min,
               viewport.scale / 1.25,
             ),
-          }),
-        )}
-        {button("Reset view", () =>
-          runtime.current?.touch.setViewport({ x: 20, y: 20, scale: 1 }),
-        )}
+          });
+        })}
+        {button("Reset view", () => {
+          stopMotion();
+          runtime.current?.touch.setViewport({ x: 20, y: 20, scale: 1 });
+        })}
         {button(`Free drag: ${freeCorners ? "on" : "off"}`, () => {
           setFreeCorners(!freeCorners);
           runtime.current?.touch.setFreeCorners(!freeCorners);
@@ -413,8 +554,10 @@ export function BuildingPlanCanvas({
         </View>
       )}
       <View
+        ref={drawing}
         accessibilityLabel="Building plan canvas"
         onLayout={(event) => {
+          onDrawingOffset?.(event.nativeEvent.layout.y);
           bounds.current = {
             width: event.nativeEvent.layout.width,
             height: 320,
@@ -445,7 +588,7 @@ export function BuildingPlanCanvas({
                   points={room.vertices.map((p) => `${p.x},${p.y}`).join(" ")}
                   fill={room.color}
                   stroke={
-                    interaction.selection?.id === room.id
+                    shown?.id === room.id
                       ? theme.color.primary
                       : theme.color.border
                   }
@@ -496,7 +639,7 @@ export function BuildingPlanCanvas({
               .filter(
                 (wall) =>
                   !scene.wallFootprints ||
-                  interaction.selection?.id === wall.id,
+                  shown?.id === wall.id,
               )
               .map((wall) => (
                 <Polyline
@@ -509,6 +652,7 @@ export function BuildingPlanCanvas({
               ))}
             {mode === "select" &&
               !readOnly &&
+              !question &&
               (scene.corners || [])
                 .filter((corner) => corner.roomId === cornerRoomId)
                 .map((corner) => (
@@ -539,7 +683,7 @@ export function BuildingPlanCanvas({
                   Pinned
                 </SvgText>
               ))}
-            {mode === "select" && selectedWallLength != null && (
+            {mode === "select" && !question && selectedWallLength != null && (
               <SvgText
                 x={selectedWall.points[0].x + 6 / viewport.scale}
                 y={selectedWall.points[0].y - 6 / viewport.scale}
@@ -672,12 +816,21 @@ export function BuildingPlanCanvas({
                 strokeWidth={3 / viewport.scale}
               />
             )}
+            {/* What an open plan question names, over the plan (G34). */}
+            {question && (
+              <QuestionMarks
+                marks={scene.question?.marks}
+                scale={viewport.scale}
+                theme={theme}
+              />
+            )}
           </G>
         </Svg>
       </View>
       {selectedRoom && !readOnly && roomScope && (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
           <TextInput
+            editable={!question}
             accessibilityLabel="Room width in metres"
             keyboardType="decimal-pad"
             value={dimensions.width}
@@ -694,6 +847,7 @@ export function BuildingPlanCanvas({
             }}
           />
           <TextInput
+            editable={!question}
             accessibilityLabel="Room height in metres"
             keyboardType="decimal-pad"
             value={dimensions.height}
@@ -725,6 +879,7 @@ export function BuildingPlanCanvas({
         context.editor.resolveRow(context.path).node.nodeKey === "rooms" && (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
             <TextInput
+              editable={!question}
               accessibilityLabel={`${presentation.t("Split distance")} [${presentation.unitFor()}]`}
               keyboardType="decimal-pad"
               value={cutDistance}

@@ -38,6 +38,8 @@ import {
 } from './utils/repeatable-manager.js';
 import { useRepeatableInstanceEngine } from './use-repeatable-instance.js';
 import { FormHeader } from './form-header.jsx';
+import { AlertButtons } from './alert-buttons.jsx';
+import { PlanQuestionSheet } from './building-plan/plan-question-sheet.jsx';
 import { BottomSheet, BottomSheetHeader, bottomSheetSurface } from './bottom-sheet.jsx';
 import { ConfirmDialog } from './confirm-dialog.jsx';
 import { afterKeyboardCloses } from './keyboard-dismiss.js';
@@ -3943,6 +3945,28 @@ function RepeatableEditorScreen({
   const { activeAlert, closeAlert, requestMessageBox, handleOperations } = useOperationAlertBridge(
     engineOptions?.onOperations
   );
+  // A plan question about the floor this screen's canvas shows docks as a sheet (G34): the
+  // canvas pans and zooms under it, the rest of the screen waits. Its top on screen, and where
+  // the canvas's drawing area starts, to scroll it into view above the sheet.
+  const planRow = screen.buildingPlan?.editor.resolveRow(screen.buildingPlan.path);
+  const planCanvasShown = ['floors', 'rooms'].includes(planRow?.node.nodeKey);
+  const planQuestion =
+    activeAlert?.focus && planCanvasShown && activeAlert.focus.floorId === planRow.floorId
+      ? activeAlert
+      : null;
+  const waitingForQuestion = planQuestion ? { opacity: 0.42 } : null;
+  const [planQuestionTop, setPlanQuestionTop] = useState(null);
+  const planDrawingOffset = useRef(0);
+  // The canvas's drawing area at the top of the screen while a plan question is open (the
+  // scroll view's padding is 16).
+  const planQuestionOpen = Boolean(planQuestion);
+  useEffect(() => {
+    if (!planQuestionOpen) return;
+    editorScroll.scrollRef.current?.scrollTo?.({
+      y: Math.max(0, 16 + planDrawingOffset.current - 8),
+      animated: false,
+    });
+  }, [planQuestionOpen, editorScroll]);
   const effectiveEngineOptions = useMemo(
     () => ({
       ...(engineOptions || {}),
@@ -4614,20 +4638,23 @@ function RepeatableEditorScreen({
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.color.background }}>
-      <FormHeader
-        formName={headerTitle}
-        mode={readOnly ? 'readonly' : 'edit'}
-        leftAction={leftAction}
-        rightAction={rightAction}
-        showPrimaryActionsInViewMode={false}
-        onTitlePress={canOpenNavigationSheet ? navigationSheet.open : undefined}
-        issueCount={showEntryValidationList ? entryNavigationIssues.length : 0}
-      />
+      <View pointerEvents={planQuestion ? 'none' : 'auto'} style={waitingForQuestion}>
+        <FormHeader
+          formName={headerTitle}
+          mode={readOnly ? 'readonly' : 'edit'}
+          leftAction={leftAction}
+          rightAction={rightAction}
+          showPrimaryActionsInViewMode={false}
+          onTitlePress={canOpenNavigationSheet ? navigationSheet.open : undefined}
+          issueCount={showEntryValidationList ? entryNavigationIssues.length : 0}
+        />
+      </View>
       <FieldHighlightProvider value={editorHighlight}>
         <KeyboardFormScrollView
           keyboard={editorScroll}
           contentContainerStyle={{ padding: 16 }}
           style={{ backgroundColor: theme.color.background }}
+          scrollEnabled={!planQuestion}
         >
           {screen.buildingPlan &&
             ['floors', 'rooms'].includes(
@@ -4637,6 +4664,11 @@ function RepeatableEditorScreen({
                 onMessageBox={requestMessageBox}
                 context={screen.buildingPlan}
                 readOnly={readOnly}
+                question={planQuestion}
+                questionTop={planQuestionTop}
+                onDrawingOffset={(y) => {
+                  planDrawingOffset.current = y;
+                }}
                 onFocusRow={(indexPath) => {
                   const record = screen.buildingPlan.editor.getRecord();
                   let row = record;
@@ -4667,13 +4699,18 @@ function RepeatableEditorScreen({
                 }}
               />
             )}
-          {planIssues.length > 0 && (
-            <Text accessibilityRole="alert" style={{ color: theme.color.error }}>
-              {planIssues.map((issue) => issue.message).join(' ')}
-            </Text>
-          )}
-          {activeSectionBody ||
-            renderElements(screen.repInfo?.field?.elements || [], renderOptions)}
+          <View
+            pointerEvents={planQuestion ? 'none' : 'auto'}
+            style={[{ flexGrow: 1 }, waitingForQuestion]}
+          >
+            {planIssues.length > 0 && (
+              <Text accessibilityRole="alert" style={{ color: theme.color.error }}>
+                {planIssues.map((issue) => issue.message).join(' ')}
+              </Text>
+            )}
+            {activeSectionBody ||
+              renderElements(screen.repInfo?.field?.elements || [], renderOptions)}
+          </View>
         </KeyboardFormScrollView>
       </FieldHighlightProvider>
       <FormNavigationSheet
@@ -4690,8 +4727,11 @@ function RepeatableEditorScreen({
         }
         onSelectIssue={(issue) => navigationSheet.closeThen(() => navigateToValidationIssue(issue))}
       />
+      {planQuestion && (
+        <PlanQuestionSheet alert={planQuestion} onClose={closeAlert} onTop={setPlanQuestionTop} />
+      )}
       <OperationAlertDialog
-        visible={Boolean(activeAlert)}
+        visible={Boolean(activeAlert) && !planQuestion}
         alert={activeAlert}
         onClose={closeAlert}
       />
@@ -4796,48 +4836,12 @@ function OperationAlertDialog({ visible, alert, onClose }) {
               style={{ marginBottom: 16 }}
             />
           )}
-          {/* Buttons are stacked at full width. The first is the default action and keeps the
-              primary style; the others are secondary. The schema's order is kept. */}
-          <View style={{ gap: 8 }}>
-            {(alert?.buttons || [{ id: 'OK', label: 'OK' }]).map((button, index) => {
-              const primary = index === 0;
-              return (
-                <Pressable
-                  key={button.id}
-                  accessibilityRole="button"
-                  onPress={() => onClose(alert?.resolve ? { value: button.id, input } : undefined)}
-                  style={({ pressed }) => ({
-                    minHeight: theme.control?.height ?? 48,
-                    paddingHorizontal: 16,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    borderRadius: theme.borderRadius.md,
-                    borderWidth: 1,
-                    borderColor: primary
-                      ? theme.color.buttonBorder
-                      : theme.color.borderStrong || theme.color.border,
-                    backgroundColor: primary
-                      ? pressed
-                        ? theme.color.buttonHoverBg
-                        : theme.color.buttonBg
-                      : pressed
-                        ? theme.color.fillPress || theme.color.cancelHoverBg
-                        : theme.color.background,
-                  })}
-                >
-                  <Text
-                    style={{
-                      color: primary ? theme.color.buttonFg : theme.color.foreground,
-                      fontWeight: '600',
-                      fontSize: theme.fontSize.md,
-                    }}
-                  >
-                    {button.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          <AlertButtons
+            buttons={alert?.buttons}
+            onPress={(button) =>
+              onClose(alert?.resolve ? { value: button.id, input } : undefined)
+            }
+          />
         </Pressable>
       </Pressable>
     </Modal>
