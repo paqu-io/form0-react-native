@@ -179,6 +179,10 @@ export function BuildingPlanCanvas({
       meta,
       managedTransactions: true,
       editingPolicy: EDITING_POLICY,
+      // The plan's language and units (G33): the door question's words, the step drags land on,
+      // and its own session's; kept current below.
+      locale: presentation.locale,
+      measurementSystem: presentation.measurementSystem,
       // The door cut, core's question (G34): asked as the others, the edit shown done.
       confirmOpeningRemoval: async (question) => {
         const ask = current.current.onMessageBox;
@@ -255,6 +259,10 @@ export function BuildingPlanCanvas({
       runtime.current = null;
     };
   }, [meta, context?.editor]);
+  useEffect(() => {
+    runtime.current?.controller.setLocale(presentation.locale);
+    runtime.current?.controller.setMeasurementSystem(presentation.measurementSystem);
+  }, [presentation.locale, presentation.measurementSystem]);
   useEffect(() => {
     runtime.current?.controller.syncFromState();
     runtime.current?.controller.emitUpdate();

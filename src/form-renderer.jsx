@@ -746,9 +746,11 @@ function FormRendererContent({
   mediaPicker = null,
   engineOptions,
 }) {
-  // Automatic names of new plan rows (Room 1, Door 1) follow the renderer's language.
+  // Automatic names of new plan rows (Room 1, Door 1) follow the renderer's language; the plan's
+  // questions are worded in it, their values in the form's measurement system (G33).
   const buildingPlanPresentation = useBuildingPlanPresentation();
   const buildingPlanLocale = buildingPlanPresentation.locale;
+  const buildingPlanMeasurementSystem = buildingPlanPresentation.measurementSystem;
   const [rootHighlight, highlightRootField] = useFieldHighlightState();
   const mainScroll = useKeyboardAwareScroll({
     scrollOffset: keyboardScrollOffset,
@@ -1653,6 +1655,7 @@ function FormRendererContent({
           createBuildingPlanEditor({
             editingPolicy: { copyCustomAnswersAutomatically: true },
             locale: buildingPlanLocale,
+            measurementSystem: buildingPlanMeasurementSystem,
             meta,
             record: {
               values: {},
@@ -1728,6 +1731,7 @@ function FormRendererContent({
       diagnosticGeneration,
       finalSchema,
       buildingPlanLocale,
+      buildingPlanMeasurementSystem,
     ]
   );
 
@@ -2749,6 +2753,7 @@ function FormRendererContent({
           createBuildingPlanEditor({
             editingPolicy: { copyCustomAnswersAutomatically: true },
             locale: buildingPlanLocale,
+            measurementSystem: buildingPlanMeasurementSystem,
             meta,
             record: {
               values: {},
@@ -2791,7 +2796,7 @@ function FormRendererContent({
         warning: buildingPlanRemoval?.warning || null,
       });
     },
-    [getRepeatableEntryTitle, buildingPlanLocale]
+    [getRepeatableEntryTitle, buildingPlanLocale, buildingPlanMeasurementSystem]
   );
 
   const dismissRepeatableRemoval = useCallback(() => {
