@@ -3,7 +3,7 @@ import {
   BuildingPlanFieldLabel,
   useBuildingPlanPresentation,
 } from './building-plan/presentation.jsx';
-import { settleBuildingPlanQuestions } from 'form0-core';
+import { buildingPlanIssueMessages, settleBuildingPlanQuestions } from 'form0-core';
 import { createSubmissionReporter } from './utils/submission-diagnostics.js';
 import { createInstancePathLabeler } from './utils/submission-presentation.js';
 import {
@@ -2776,7 +2776,7 @@ function FormRendererContent({
           path,
           scopeId: context?.scopeId || null,
           root: !context,
-          warning: preview.issues.map((issue) => issue.message).join(' '),
+          warning: buildingPlanIssueMessages(preview.issues).join(' '),
         };
       }
       setPendingRepeatableRemoval({
@@ -2819,7 +2819,7 @@ function FormRendererContent({
       );
       if (result.status !== 'applied') return;
       if (result.issues.length) {
-        Alert.alert('Cannot remove entry', result.issues.map((issue) => issue.message).join(' '));
+        Alert.alert('Cannot remove entry', buildingPlanIssueMessages(result.issues).join(' '));
         return;
       }
       if (planned.root)
@@ -4710,7 +4710,7 @@ function RepeatableEditorScreen({
           >
             {planIssues.length > 0 && (
               <Text accessibilityRole="alert" style={{ color: theme.color.error }}>
-                {planIssues.map((issue) => issue.message).join(' ')}
+                {buildingPlanIssueMessages(planIssues).join(' ')}
               </Text>
             )}
             {activeSectionBody ||
@@ -4857,7 +4857,7 @@ function RecordReviewBoundary({ children, state, schema, snapshot, messages, pen
   return (
     <View style={{ flex: 1 }}>
       {issues?.length ? (
-        <Text accessibilityRole="alert">{issues.map((issue) => issue.message).join('\n')}</Text>
+        <Text accessibilityRole="alert">{buildingPlanIssueMessages(issues).join('\n')}</Text>
       ) : null}
       {pending ? (
         <Text accessibilityRole="alert">{messages?.pending || submissionMessages.pending}</Text>

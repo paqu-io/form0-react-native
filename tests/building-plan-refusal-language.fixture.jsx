@@ -93,4 +93,36 @@ export function runBuildingPlanRefusalLanguageTests(FormRenderer) {
       )
     ).toBeTruthy();
   });
+
+  // One sentence once (aligned 2026-12-17): the floor's clear height at 0 is refused once per
+  // wall with one sentence; the entry's alert line said it eight times here. Now once.
+  it('Native says a refusal’s sentence once, not once per wall', async () => {
+    const { schema, record } = roomsApart();
+    render(
+      <FormRenderer
+        schema={schema}
+        locale="fr"
+        initialSnapshot={{ raw_values: {}, repeatable: record.repeatable }}
+        mode="edit"
+        repeatableEntryMode="edit"
+        engineOptions={{ events: { recordKind: 'existing' }, diagnostics: { console: false } }}
+      />
+    );
+    for (let level = 0; level < 2; level++)
+      fireEvent.click(await screen.findByRole('button', { name: 'View', exact: true }));
+    fireEvent.click((await listRows('Floors'))[0]);
+    const height = (await screen.findAllByLabelText(/Hauteur libre sous structure/)).at(-1);
+    fireEvent.change(height, { target: { value: '0' } });
+    fireEvent.blur(height);
+    const ZERO = 'Les dimensions d’un mur doivent être supérieures à zéro.';
+    // The innermost elements that say it: the alert line, and any other place it shows.
+    const sayingIt = () =>
+      screen.queryAllByText(
+        (_, element) =>
+          element.textContent.includes(ZERO) &&
+          ![...element.children].some((child) => child.textContent.includes(ZERO))
+      );
+    await waitFor(() => expect(sayingIt().length).toBeGreaterThan(0));
+    for (const element of sayingIt()) expect(element.textContent.split(ZERO)).toHaveLength(2);
+  });
 }
