@@ -129,6 +129,11 @@ function listRows(label) {
   );
 }
 
+/** The fields of the floor or room on top, pulled up over its plan. */
+async function showFields() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Show the fields' }));
+}
+
 /** Opens Bedroom's wall row `row` of a fixture made with `options`, in `locale`. */
 async function openWall(FormRenderer, { row, locale = 'en', ...options }) {
   const { schema, record } = fixture(options);
@@ -145,9 +150,11 @@ async function openWall(FormRenderer, { row, locale = 'en', ...options }) {
   for (let level = 0; level < 2; level++)
     fireEvent.click(await screen.findByRole('button', { name: 'View', exact: true }));
   fireEvent.click((await listRows('Floors'))[0]);
+  await showFields();
   const rooms = screen.getByText('Rooms', { exact: true }).closest('div').parentElement;
   fireEvent.click(within(rooms).getByRole('button', { name: 'View', exact: true }));
   fireEvent.click((await listRows('Rooms'))[0]);
+  await showFields();
   const walls = (await screen.findByText('Walls', { exact: true })).closest('div').parentElement;
   fireEvent.click(within(walls).getByRole('button', { name: 'View', exact: true }));
   fireEvent.click((await listRows('Walls'))[row]);
@@ -192,9 +199,11 @@ export function runBuildingPlanResetTests(FormRenderer) {
     for (let level = 0; level < 2; level++)
       fireEvent.click(await screen.findByRole('button', { name: 'View', exact: true }));
     fireEvent.click((await listRows('Floors'))[0]);
+    await showFields();
     const rooms = screen.getByText('Rooms', { exact: true }).closest('div').parentElement;
     fireEvent.click(within(rooms).getByRole('button', { name: 'View', exact: true }));
     fireEvent.click((await listRows('Rooms'))[0]);
+    await showFields();
     await screen.findByText('Walls', { exact: true });
     expect(screen.getAllByText('Floor default').length).toBeGreaterThan(0);
     expect(screen.queryByText('Room side')).toBeNull();

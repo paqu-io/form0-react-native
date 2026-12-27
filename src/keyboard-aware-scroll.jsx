@@ -32,6 +32,7 @@ import {
   orderByPosition,
 } from './keyboard-layout.js';
 import { afterKeyboardCloses, endTyping } from './keyboard-dismiss.js';
+import { pulledPastTop } from './building-plan/sheet-pull.js';
 
 const KEYBOARD_DISMISS_MODE = Platform.OS === 'ios' ? 'interactive' : 'on-drag';
 export const KEYBOARD_TOOLBAR_HEIGHT = 44;
@@ -364,8 +365,26 @@ export function KeyboardFormScrollView({
   style,
   // Off while a plan question's sheet is open (G34): the canvas above it stays in place.
   scrollEnabled = true,
+  // The sheet the form is on, which a drag down from the form's top pulls down
+  // (`building-plan/use-raised-sheet.js`): `{ atTop, onPulledDown }`.
+  sheet = null,
 }) {
   const [view, setView] = useState({ visible: false, overlap: 0 });
+  const fromTop = useRef(false);
+  // A new scroll view starts at its top.
+  useLayoutEffect(() => {
+    keyboard.state.scrollY = 0;
+    if (sheet) sheet.atTop.current = true;
+  }, [keyboard, sheet]);
+  const onSheet = sheet && {
+    onScroll(event) {
+      keyboard.onScroll(event);
+      sheet.atTop.current = keyboard.state.scrollY <= 0;
+    },
+    onScrollBeginDrag: () => (fromTop.current = keyboard.state.scrollY <= 0),
+    onScrollEndDrag: ({ nativeEvent }) =>
+      fromTop.current && pulledPastTop(nativeEvent) && sheet.onPulledDown(),
+  };
   const [, refresh] = useReducer((count) => count + 1, 0);
 
   useEffect(() => keyboard.subscribe(refresh), [keyboard]);
@@ -463,6 +482,7 @@ export function KeyboardFormScrollView({
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode={KEYBOARD_DISMISS_MODE}
         contentInsetAdjustmentBehavior="always"
+        {...onSheet}
         style={style}
         contentContainerStyle={[
           { padding: 16, flexGrow: 1, alignItems: 'stretch' },

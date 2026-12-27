@@ -1,5 +1,5 @@
 import React from 'react';
-import { cleanup, fireEvent, render, screen, within, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import {
   createBuildingPlanSession,
@@ -18,6 +18,11 @@ function listRows(label) {
       .getAllByRole('button')
       .filter((button) => !/^Remove /.test(button.getAttribute('aria-label') || ''))
   );
+}
+
+/** The fields of the floor or room on top, pulled up over its plan. */
+async function showFields() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Show the fields' }));
 }
 
 function fixture(withRoom = false, withCut = false, withSecondRoom = false, overrides = null) {
@@ -118,6 +123,7 @@ export function runBuildingPlanEditorTests(FormRenderer) {
       'Ground Floor',
     ]);
     fireEvent.click((await listRows('Floors'))[0]);
+    await showFields();
     const height = await screen.findByLabelText(/Structural clear height/);
     fireEvent.change(height, { target: { value: '3.75' } });
     fireEvent.blur(height);
@@ -126,6 +132,66 @@ export function runBuildingPlanEditorTests(FormRenderer) {
     expect(translated).toBe(height);
     expect(translated.value).toBe('3,75');
     expect(screen.getByLabelText(/Épaisseur prédominante des murs extérieurs/).value).toBe('200');
+  });
+  it('Native keeps a decimal sign while it is typed, a comma or a dot', async () => {
+    const { schema, record } = fixture(true);
+    render(
+      <FormRenderer
+        schema={schema}
+        locale="it"
+        mode="edit"
+        repeatableEntryMode="edit"
+        initialSnapshot={{ raw_values: {}, repeatable: record.repeatable }}
+        engineOptions={{ events: { recordKind: 'existing' }, diagnostics: { console: false } }}
+      />
+    );
+    for (let level = 0; level < 2; level++)
+      fireEvent.click(await screen.findByRole('button', { name: 'View', exact: true }));
+    fireEvent.click((await listRows('Floors'))[0]);
+    await showFields();
+    const height = await screen.findByLabelText(/Altezza libera strutturale/);
+    for (const text of ['2', '2,', '2,8', '2,85', '3', '3.', '3.1']) {
+      fireEvent.change(height, { target: { value: text } });
+      expect(height.value).toBe(text);
+    }
+    fireEvent.change(height, { target: { value: '3.1x' } });
+    expect(height.value).toBe('3.1');
+    // Left, it shows its value as the form's language writes it.
+    fireEvent.blur(height);
+    await waitFor(() => expect(height.value).toBe('3,1'));
+  });
+  it('Native Cancel asks nothing about an entry only looked at', async () => {
+    const { schema, record } = fixture(true);
+    render(
+      <FormRenderer
+        schema={schema}
+        mode="edit"
+        initialSnapshot={{ raw_values: {}, repeatable: record.repeatable }}
+        engineOptions={{ events: { recordKind: 'existing' }, diagnostics: { console: false } }}
+      />
+    );
+    for (let level = 0; level < 2; level++)
+      fireEvent.click(await screen.findByRole('button', { name: 'View', exact: true }));
+    fireEvent.click((await listRows('Floors'))[0]);
+    await showFields();
+    const height = await screen.findByLabelText(/Structural clear height/);
+    const cancel = async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel', exact: true }));
+      await waitFor(() => expect(screen.queryByLabelText('Building plan canvas')).toBeNull());
+    };
+    await cancel();
+    expect(screen.queryByText('Discard changes?')).toBeNull();
+
+    // The same entry changed: it asks.
+    fireEvent.click((await listRows('Floors'))[0]);
+    await showFields();
+    const again = await screen.findByLabelText(/Structural clear height/);
+    expect(again.value).toBe(height.value);
+    fireEvent.change(again, { target: { value: '3.75' } });
+    fireEvent.blur(again);
+    await act(() => new Promise((taken) => setTimeout(taken, 50)));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel', exact: true }));
+    expect(await screen.findByText('Discard changes?')).toBeTruthy();
   });
   for (const security of ['trusted', 'safe'])
     it(`Native uses the existing thickness field for a split portion through normal Save controls (${security})`, async () => {
@@ -150,9 +216,11 @@ export function runBuildingPlanEditorTests(FormRenderer) {
       for (let level = 0; level < 2; level++)
         fireEvent.click(await screen.findByRole('button', { name: 'View', exact: true }));
       fireEvent.click((await listRows('Floors'))[0]);
+      await showFields();
       const rooms = screen.getByText('Rooms', { exact: true }).closest('div').parentElement;
       fireEvent.click(within(rooms).getByRole('button', { name: 'View', exact: true }));
       fireEvent.click((await listRows('Rooms')).at(-1));
+      await showFields();
       const walls = (await screen.findByText('Walls', { exact: true })).closest(
         'div'
       ).parentElement;
@@ -195,7 +263,7 @@ export function runBuildingPlanEditorTests(FormRenderer) {
       });
     });
   for (const security of ['trusted', 'safe'])
-    it(`Native Split/Rejoin commands stay in the existing room editor without dirtying geometry (${security})`, async () => {
+    it(`Native drawing tools stay in the room's own entry and change nothing by themselves (${security})`, async () => {
       const { schema, record } = fixture(true);
       let latest;
       render(
@@ -217,15 +285,18 @@ export function runBuildingPlanEditorTests(FormRenderer) {
       for (let level = 0; level < 2; level++)
         fireEvent.click(await screen.findByRole('button', { name: 'View', exact: true }));
       fireEvent.click((await listRows('Floors'))[0]);
+      await showFields();
       const rooms = screen.getByText('Rooms', { exact: true }).closest('div').parentElement;
       fireEvent.click(within(rooms).getByRole('button', { name: 'View', exact: true }));
       fireEvent.click((await listRows('Rooms')).at(-1));
-      await screen.findByText('Walls', { exact: true });
       const before = JSON.stringify(latest.repeatable);
-      fireEvent.click(screen.getByRole('button', { name: 'Split', exact: true }));
-      expect(await screen.findByText(/Tap a wall to split it/)).toBeTruthy();
-      fireEvent.click(screen.getByRole('button', { name: 'Rejoin', exact: true }));
-      expect(await screen.findByText(/Tap an editing node/)).toBeTruthy();
+      // A room is drawn on its floor, not in another room's entry.
+      const room = await screen.findByRole('button', { name: 'Room', exact: true });
+      expect(room.getAttribute('aria-disabled') ?? 'true').toBe('true');
+      fireEvent.click(screen.getByRole('button', { name: 'Wall', exact: true }));
+      expect(await screen.findByText('Drag to draw · or tap its first end, then type')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Close', exact: true }));
+      expect(await screen.findByText(/tap a wall, a door or a length/)).toBeTruthy();
       expect(screen.getByRole('button', { name: 'Save', exact: true })).toBeTruthy();
       expect(screen.getByRole('button', { name: 'Cancel', exact: true })).toBeTruthy();
       expect(JSON.stringify(latest.repeatable)).toBe(before);
@@ -253,6 +324,7 @@ export function runBuildingPlanEditorTests(FormRenderer) {
       fireEvent.click(await screen.findByRole('button', { name: 'View', exact: true }));
       fireEvent.click(await screen.findByRole('button', { name: 'View', exact: true }));
       fireEvent.click((await listRows('Floors'))[0]);
+      await showFields();
       expect(await screen.findByLabelText('Building plan canvas')).toBeTruthy();
       expect(screen.queryByText('Building plan model')).toBeNull();
       expect(screen.queryByText('Physical walls', { exact: true })).toBeNull();
@@ -298,10 +370,12 @@ export function runBuildingPlanEditorTests(FormRenderer) {
       for (let level = 0; level < 2; level++)
         fireEvent.click(await screen.findByRole('button', { name: 'View', exact: true }));
       fireEvent.click((await listRows('Floors'))[0]);
+      await showFields();
       expect(await screen.findByLabelText('Building plan canvas')).toBeTruthy();
       const rooms = screen.getByText('Rooms', { exact: true }).closest('div').parentElement;
       fireEvent.click(within(rooms).getByRole('button', { name: 'View', exact: true }));
       fireEvent.click((await listRows('Rooms')).at(-1));
+      await showFields();
       const wallsLabel = await screen.findByText('Walls', { exact: true });
       const walls = wallsLabel.closest('div').parentElement;
       for (const label of ['Columns', 'Beams', 'Objects'])
@@ -378,7 +452,7 @@ export function runBuildingPlanEditorTests(FormRenderer) {
         />
       );
       fireEvent.click(await screen.findByRole('button', { name: 'Submit', exact: true }));
-      expect(await screen.findByRole('button', { name: 'Walls 1', exact: true })).toBeTruthy();
+      expect(await screen.findByRole('button', { name: 'W1', exact: true })).toBeTruthy();
       expect(onSubmit).not.toHaveBeenCalled();
       expect(errors.filter((error) => /does not belong|Submit failed/.test(error))).toEqual([]);
     } finally {
@@ -400,11 +474,13 @@ export function runBuildingPlanEditorTests(FormRenderer) {
     for (let level = 0; level < 2; level++)
       fireEvent.click(await screen.findByRole('button', { name: 'View', exact: true }));
     fireEvent.click((await listRows('Floors'))[0]);
+    await showFields();
     const rooms = screen.getByText('Rooms', { exact: true }).closest('div').parentElement;
     fireEvent.click(within(rooms).getByRole('button', { name: 'View', exact: true }));
     fireEvent.click((await listRows('Rooms')).at(-1));
-    expect(await screen.findByRole('button', { name: 'Rooms 2', exact: true })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Rooms 1', exact: true })).toBeNull();
+    await showFields();
+    expect(await screen.findByRole('button', { name: 'Room 2', exact: true })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Room 1', exact: true })).toBeNull();
   });
   // Mobile round 2026-11-13, issue 2: the page's Save submitted the whole record.
   it('Native BuildingPlanSection page goes Back like a plain section and never submits', async () => {
@@ -452,9 +528,11 @@ export function runBuildingPlanEditorTests(FormRenderer) {
       for (let level = 0; level < 2; level++)
         fireEvent.click(await screen.findByRole('button', { name: 'View', exact: true }));
       fireEvent.click((await listRows('Floors'))[0]);
+      await showFields();
       const rooms = screen.getByText('Rooms', { exact: true }).closest('div').parentElement;
       fireEvent.click(within(rooms).getByRole('button', { name: 'View', exact: true }));
       fireEvent.click((await listRows('Rooms')).at(-1));
+      await showFields();
       expect(await screen.findByText('Walls', { exact: true })).toBeTruthy();
       expect(screen.queryByText(/value-update field/)).toBeNull();
       expect(errors.filter((error) => /value-update field|child editor/.test(error))).toEqual([]);
@@ -477,9 +555,11 @@ export function runBuildingPlanEditorTests(FormRenderer) {
     for (let level = 0; level < 2; level++)
       fireEvent.click(await screen.findByRole('button', { name: 'View', exact: true }));
     fireEvent.click((await listRows('Floors'))[0]);
+    await showFields();
     const rooms = screen.getByText('Rooms', { exact: true }).closest('div').parentElement;
     fireEvent.click(within(rooms).getByRole('button', { name: 'View', exact: true }));
     fireEvent.click((await listRows('Rooms')).at(-1));
+    await showFields();
     const walls = (await screen.findByText('Walls', { exact: true })).closest('div').parentElement;
     fireEvent.click(within(walls).getByRole('button', { name: 'View', exact: true }));
     await listRows('Walls');

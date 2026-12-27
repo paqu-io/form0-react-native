@@ -21,6 +21,11 @@ function listRows(label) {
   );
 }
 
+/** The fields of the floor or room on top, pulled up over its plan. */
+async function showFields() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Show the fields' }));
+}
+
 const answer = (value) => ({ choice: [{ value, label: value }], other: [] });
 
 /** Two 5 × 3 m rooms 0.5 m apart, exterior walls 0.2 m, on an imperial form. */
@@ -81,12 +86,13 @@ export function runBuildingPlanRefusalLanguageTests(FormRenderer) {
     for (let level = 0; level < 2; level++)
       fireEvent.click(await screen.findByRole('button', { name: 'View', exact: true }));
     fireEvent.click((await listRows('Floors'))[0]);
+    await showFields();
     const thickness = (
       await screen.findAllByLabelText(/Épaisseur prédominante des murs extérieurs/)
     ).at(-1);
     fireEvent.change(thickness, { target: { value: '11.8' } });
     fireEvent.blur(thickness);
-    // The entry's alert line (its accessibility role is not a DOM role in this adapter).
+    // On the plan above the fields (its accessibility role is not a DOM role in this adapter).
     expect(
       await screen.findByText(
         'W3 chevaucherait W5 de 3 15/16". Choisissez un mur plus mince ou éloignez les pièces.'
@@ -95,7 +101,7 @@ export function runBuildingPlanRefusalLanguageTests(FormRenderer) {
   });
 
   // One sentence once (aligned 2026-12-17): the floor's clear height at 0 is refused once per
-  // wall with one sentence; the entry's alert line said it eight times here. Now once.
+  // wall with one sentence; it said it eight times here. Now once, on the plan above the fields.
   it('Native says a refusal’s sentence once, not once per wall', async () => {
     const { schema, record } = roomsApart();
     render(
@@ -111,11 +117,12 @@ export function runBuildingPlanRefusalLanguageTests(FormRenderer) {
     for (let level = 0; level < 2; level++)
       fireEvent.click(await screen.findByRole('button', { name: 'View', exact: true }));
     fireEvent.click((await listRows('Floors'))[0]);
+    await showFields();
     const height = (await screen.findAllByLabelText(/Hauteur libre sous structure/)).at(-1);
     fireEvent.change(height, { target: { value: '0' } });
     fireEvent.blur(height);
     const ZERO = 'Les dimensions d’un mur doivent être supérieures à zéro.';
-    // The innermost elements that say it: the alert line, and any other place it shows.
+    // The innermost elements that say it, wherever it shows.
     const sayingIt = () =>
       screen.queryAllByText(
         (_, element) =>

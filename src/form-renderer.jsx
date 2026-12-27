@@ -16,6 +16,7 @@ import { useSubmissionReview } from './use-submission-review.js';
 import { getValidationPage, VALIDATION_PAGE_SIZE } from './utils/validation-pagination.js';
 import { SubmissionReview, submissionMessages } from './submission-review.jsx';
 import { useContext } from 'react';
+import { BackHandler } from 'react-native';
 import { useEventSession, useManagedEventScope } from './use-managed-events.js';
 import { mergeCustomValidation, repeatableChangeMetadata } from './utils/managed-events.js';
 import { buildDiagnosticInstancePath } from './utils/engine-diagnostics.js';
@@ -88,7 +89,8 @@ import {
   buildingPlanIssueFocus,
   buildingPlanRowTitle,
 } from 'form0-core';
-import { BuildingPlanCanvas } from './building-plan/canvas.jsx';
+import { PlanEditor } from './building-plan/plan-editor.jsx';
+import { PlanStill } from './building-plan/plan-still.jsx';
 import {
   NewerPlanPanel,
   findNewerPlan,
@@ -858,6 +860,8 @@ function FormRendererContent({
   const [submitCount, setSubmitCount] = useState(0);
   const [repeatableState, setRepeatableState] = useState(appliedRepeatableSeed);
   const [repeatableStack, setRepeatableStack] = useState([]);
+  // The floor of the plan the page shows: the one shown or opened last, across its entries.
+  const lastPlanFloor = useRef(null);
   const [pendingRepeatableRemoval, setPendingRepeatableRemoval] = useState(null);
   const repeatableScreenIdRef = useRef(0);
   const repeatableStateRef = useRef(appliedRepeatableSeed);
@@ -1629,6 +1633,8 @@ function FormRendererContent({
       validationFocus,
       buildingPlanFocusPath,
       buildingPlanFocusIssue,
+      // A floor's or a room's fields first, its plan behind them.
+      planRaised = false,
     }) => {
       const frozenParentPath = Array.isArray(parentPath) ? cloneDeep(parentPath) : [];
       // The row's position names its screen ("Rooms 2") and its change events. Callers that do
@@ -1702,6 +1708,7 @@ function FormRendererContent({
       pushRepeatableScreen({
         type: 'edit',
         buildingPlan,
+        planRaised,
         openBuildingPlanRow: (config) => openRepeatableEditor(config),
         validationFocus,
         field,
@@ -2921,13 +2928,14 @@ function FormRendererContent({
       >
         {newerInPlan && <NewerPlanPanel newer={newerInPlan} />}
         {!newerInPlan && planMeta?.version === 2 && (
-          <BuildingPlanCanvas
-            onMessageBox={requestMessageBox}
+          <PlanStill
             meta={planMeta}
             record={{ values, repeatable: repeatableState }}
             readOnly={isReadOnly}
+            lastFloor={lastPlanFloor}
             onAddFloor={() => {
               const draft = createEmptyRepeatableInstance(floorInfo);
+              lastPlanFloor.current = draft.id;
               openRepeatableEditor({
                 field: floorInfo.field,
                 controller: formRepeatableController,
@@ -2939,21 +2947,21 @@ function FormRendererContent({
                 draft,
               });
             }}
-            onFocusRow={(path) => {
-              const first = path[0];
-              const row = repeatableState[first.key]?.[first.index];
-              if (row)
-                openRepeatableEditor({
-                  field: floorInfo.field,
-                  controller: formRepeatableController,
-                  parentPath: [],
-                  repeatableKey: floorInfo.preferredKey,
-                  repInfo: floorInfo,
-                  instanceId: row.id,
-                  instanceIndex: first.index,
-                  mode: 'edit',
-                  buildingPlanFocusPath: path,
-                });
+            onOpenFloor={(rowId) => {
+              const rows = repeatableState[floorInfo.preferredKey] || [];
+              const instanceIndex = rows.findIndex((row) => row.id === rowId);
+              if (instanceIndex < 0) return;
+              lastPlanFloor.current = rowId;
+              openRepeatableEditor({
+                field: floorInfo.field,
+                controller: formRepeatableController,
+                parentPath: [],
+                repeatableKey: floorInfo.preferredKey,
+                repInfo: floorInfo,
+                instanceId: rowId,
+                instanceIndex,
+                mode: 'edit',
+              });
             }}
           />
         )}
@@ -3008,8 +3016,10 @@ function FormRendererContent({
               eventSession={eventSession}
               diagnosticsActive={screen.diagnosticGeneration === diagnosticGeneration}
               schema={finalSchema}
+              isActive={isActive}
               onBack={popRepeatableScreen}
               onSave={handleRepeatableSave}
+              onRemoveRow={requestRepeatableRemoval}
               submissionReporter={submissionReporter}
               renderElements={renderElements}
               labelPosition={labelPosition}
@@ -3907,8 +3917,10 @@ function RepeatableEditorScreen({
   eventSession,
   diagnosticsActive,
   schema,
+  isActive = true,
   onBack,
   onSave,
+  onRemoveRow,
   submissionReporter,
   renderElements,
   labelPosition,
@@ -3951,28 +3963,22 @@ function RepeatableEditorScreen({
   const { activeAlert, closeAlert, requestMessageBox, handleOperations } = useOperationAlertBridge(
     engineOptions?.onOperations
   );
-  // A plan question about the floor this screen's canvas shows docks as a sheet (G34): the
-  // canvas pans and zooms under it, the rest of the screen waits. Its top on screen, and where
-  // the canvas's drawing area starts, to scroll it into view above the sheet.
+  // A plan's row shows its plan (`plan-editor.jsx`). A question about the floor it shows docks as a
+  // card under it (G34): the plan pans and zooms, the rest of the screen waits. The card's top on
+  // screen says how much of the plan stays in sight.
   const planRow = screen.buildingPlan?.editor.resolveRow(screen.buildingPlan.path);
-  const planCanvasShown = ['floors', 'rooms'].includes(planRow?.node.nodeKey);
   const planQuestion =
-    activeAlert?.focus && planCanvasShown && activeAlert.focus.floorId === planRow.floorId
+    activeAlert?.focus && planRow && activeAlert.focus.floorId === planRow.floorId
       ? activeAlert
       : null;
   const waitingForQuestion = planQuestion ? { opacity: 0.42 } : null;
   const [planQuestionTop, setPlanQuestionTop] = useState(null);
-  const planDrawingOffset = useRef(0);
-  // The canvas's drawing area at the top of the screen while a plan question is open (the
-  // scroll view's padding is 16).
-  const planQuestionOpen = Boolean(planQuestion);
-  useEffect(() => {
-    if (!planQuestionOpen) return;
-    editorScroll.scrollRef.current?.scrollTo?.({
-      y: Math.max(0, 16 + planDrawingOffset.current - 8),
-      animated: false,
-    });
-  }, [planQuestionOpen, editorScroll]);
+  const planApi = useRef(null);
+  // The fields of a floor or a room are pulled up over its plan: what looks for one waits for them.
+  const withFields = useCallback((then) => {
+    if (planApi.current) planApi.current.raise(then);
+    else then();
+  }, []);
   const effectiveEngineOptions = useMemo(
     () => ({
       ...(engineOptions || {}),
@@ -4022,12 +4028,6 @@ function RepeatableEditorScreen({
         .evaluate(context.evaluator, context.evaluationValues)
         .catch((error) => setPlanIssues([{ message: error.message }]));
   }, [domainRevision, screen.buildingPlan]);
-  useEffect(() => {
-    const context = screen.buildingPlan;
-    if (!context) return;
-    return context.editor.subscribe(() => {
-      setPlanRevision(context.editor.getRevision());
-      setPlanIssues([]);
   // The plan's values in the form: after each plan change, and after a plan question cancelled
   // (as on the web: Cancel puts a typed value back).
   const adoptPlanRow = useCallback(() => {
@@ -4042,6 +4042,12 @@ function RepeatableEditorScreen({
     for (const [key, rows] of Object.entries(row.repeatable || {}))
       setRepeatableInstances(key, rows, []);
   }, [screen.buildingPlan, screen.repInfo, setValues, setRepeatableInstances, readOnly]);
+  useEffect(() => {
+    const context = screen.buildingPlan;
+    if (!context) return;
+    return context.editor.subscribe(() => {
+      setPlanRevision(context.editor.getRevision());
+      setPlanIssues([]);
       adoptPlanRow();
     });
   }, [screen.buildingPlan, adoptPlanRow]);
@@ -4083,20 +4089,20 @@ function RepeatableEditorScreen({
             ...state,
             repeatable: planDraft.current.repeatable,
           };
+          const asked = context.editor.completeRow(context.scopeId, row, { fieldName, finishAll });
           const result = await settleBuildingPlanQuestions(
             context.editor,
             asked,
             requestMessageBox
           );
+          // A plan question cancelled leaves the plan as it was: the form takes its values back.
+          if (asked.status === 'pending' && result.status === 'unchanged') adoptPlanRow();
           if (!['draft', 'unchanged', 'invalid'].includes(result.status))
-          const asked = context.editor.completeRow(context.scopeId, row, { fieldName, finishAll });
             setPlanIssues(result.issues);
           return result;
         } catch (error) {
           if (context.editor.hasEditor(context.scopeId) && !planDraft.current.readOnly)
             setPlanIssues([{ message: error.message }]);
-          // A plan question cancelled leaves the plan as it was: the form takes its values back.
-          if (asked.status === 'pending' && result.status === 'unchanged') adoptPlanRow();
           return { status: 'invalid', issues: [{ message: error.message }] };
         }
       };
@@ -4110,7 +4116,14 @@ function RepeatableEditorScreen({
     completePlanRow();
   }, [values, repeatable, completePlanRow]);
   const titleDatasets = useMemo(() => buildTitleDatasetIndex(schema), [schema]);
+  // A plan entry's header reads like its list row ("Upper floor 2": a floor's number with it).
   const entryTitle =
+    (screen.buildingPlan &&
+      buildingPlanRowTitle({
+        metadata: [screen.buildingPlan.meta],
+        repeatableKey: screen.repeatableKey,
+        row: { values },
+      })) ||
     resolveDatasetRowTitle(titleDatasets.byRepeatableKey.get(screen.repeatableKey), values) ||
     `${screen.field?.label || 'Entry'} ${(screen.instanceIndex ?? 0) + 1}`;
   const [submitCount, setSubmitCount] = useState(0);
@@ -4296,6 +4309,12 @@ function RepeatableEditorScreen({
     () => engineWrittenNames(screen.repInfo?.field),
     [screen.repInfo?.field]
   );
+  const hasEntryChanges = useMemo(() => {
+    const snapshot = initialSnapshotRef.current;
+    if (screen.mode === 'create')
+      return !deepEqual(values, snapshot.values) || !deepEqual(repeatable, snapshot.repeatable);
+    return !sameEntryData({ values, repeatable }, snapshot, { ignore: engineWritten });
+  }, [engineWritten, repeatable, values, screen.mode]);
 
   const handleRepeatableFieldValueChange = useCallback(
     (fieldDef, nextValue, applyValue = setValue) => {
@@ -4309,12 +4328,6 @@ function RepeatableEditorScreen({
   );
 
   const registerFieldContainer = useCallback((fieldName, node) => {
-  const hasEntryChanges = useMemo(() => {
-    const snapshot = initialSnapshotRef.current;
-    if (screen.mode === 'create')
-      return !deepEqual(values, snapshot.values) || !deepEqual(repeatable, snapshot.repeatable);
-    return !sameEntryData({ values, repeatable }, snapshot, { ignore: engineWritten });
-  }, [engineWritten, repeatable, values, screen.mode]);
     if (!fieldName) return;
     if (node) {
       fieldContainerRefs.current.set(fieldName, node);
@@ -4411,26 +4424,28 @@ function RepeatableEditorScreen({
         ? sectionInfo.drilldownPath
         : [];
       const opensDrilldown = drilldownPath[drilldownPath.length - 1] === sectionId;
-      if (opensDrilldown) {
-        setActiveDrilldownPath(drilldownPath);
-        return;
-      }
+      withFields(() => {
+        if (opensDrilldown) {
+          setActiveDrilldownPath(drilldownPath);
+          return;
+        }
 
-      if (drilldownPath.length > 0) {
-        setActiveDrilldownPath(drilldownPath);
-        requestAnimationFrame(() => {
+        if (drilldownPath.length > 0) {
+          setActiveDrilldownPath(drilldownPath);
           requestAnimationFrame(() => {
-            focusSectionById(sectionId);
+            requestAnimationFrame(() => {
+              focusSectionById(sectionId);
+            });
           });
-        });
-        return;
-      }
+          return;
+        }
 
-      requestAnimationFrame(() => {
-        focusSectionById(sectionId);
+        requestAnimationFrame(() => {
+          focusSectionById(sectionId);
+        });
       });
     },
-    [editorSectionMetadata, focusSectionById]
+    [editorSectionMetadata, focusSectionById, withFields]
   );
 
   const navigateToValidationIssue = useCallback(
@@ -4438,25 +4453,27 @@ function RepeatableEditorScreen({
       if (!issue?.fieldName) {
         return;
       }
-      const sectionPath = editorFieldToSectionPath[issue.fieldName];
-      if (Array.isArray(sectionPath) && sectionPath.length > 0) {
-        const targetSectionId = sectionPath[sectionPath.length - 1];
-        const sectionInfo = editorSectionMetadata[targetSectionId];
-        if (sectionInfo) {
-          setActiveDrilldownPath(sectionInfo.drilldownPath);
-          requestAnimationFrame(() => {
+      withFields(() => {
+        const sectionPath = editorFieldToSectionPath[issue.fieldName];
+        if (Array.isArray(sectionPath) && sectionPath.length > 0) {
+          const targetSectionId = sectionPath[sectionPath.length - 1];
+          const sectionInfo = editorSectionMetadata[targetSectionId];
+          if (sectionInfo) {
+            setActiveDrilldownPath(sectionInfo.drilldownPath);
             requestAnimationFrame(() => {
-              focusFieldByName(issue.fieldName);
+              requestAnimationFrame(() => {
+                focusFieldByName(issue.fieldName);
+              });
             });
-          });
-          return;
+            return;
+          }
         }
-      }
-      requestAnimationFrame(() => {
-        focusFieldByName(issue.fieldName);
+        requestAnimationFrame(() => {
+          focusFieldByName(issue.fieldName);
+        });
       });
     },
-    [editorFieldToSectionPath, editorSectionMetadata, focusFieldByName]
+    [editorFieldToSectionPath, editorSectionMetadata, focusFieldByName, withFields]
   );
 
   useEffect(() => {
@@ -4597,6 +4614,61 @@ function RepeatableEditorScreen({
     setDiscardDialogVisible(true);
   }, [activeDrilldownPath.length, hasEntryChanges, cancelEntry, popEditorDrilldownLevel]);
 
+  // Android's back in a plan's entry: one step back on the plan first (what is typed, the fields
+  // over it, the tool, what is selected), then Cancel. A question's card has its own.
+  const goBack = useRef(null);
+  goBack.current = () => {
+    if (activeDrilldownPath.length > 0 || !planApi.current?.back()) handleCancelRequest();
+    return true;
+  };
+  const takesBack = isActive && Boolean(screen.buildingPlan);
+  useEffect(() => {
+    if (!takesBack) return undefined;
+    const heard = BackHandler.addEventListener?.('hardwareBackPress', () => goBack.current());
+    return () => heard?.remove?.();
+  }, [takesBack]);
+
+  // A row of the plan from its index path, as the list that holds it opens and removes it.
+  const planRowAt = (indexPath) => {
+    let row = screen.buildingPlan.editor.getRecord();
+    const path = indexPath.map((part) => {
+      row = row.repeatable[part.key][part.index];
+      return { key: part.key, id: row.id };
+    });
+    const local = path.slice(screen.buildingPlan.path.length);
+    const info = local.length && repeatableMetadata.byPreferredKey?.get(local.at(-1).key);
+    if (!info) return null;
+    return {
+      row,
+      list: {
+        field: info.field,
+        controller,
+        parentPath: local.slice(0, -1),
+        repeatableKey: info.preferredKey,
+        repInfo: info,
+      },
+    };
+  };
+  const openPlanRow = (indexPath, { raised = false } = {}) => {
+    const target = planRowAt(indexPath);
+    if (!target) return;
+    // Opened for a validation issue: the nested row focuses the issue's field.
+    const { focusPath, focusIssue } = screen.buildingPlan;
+    const forIssue = focusIssue && JSON.stringify(indexPath) === JSON.stringify(focusPath);
+    screen.openBuildingPlanRow?.({
+      ...target.list,
+      instanceId: target.row.id,
+      mode: 'edit',
+      draft: target.row,
+      planRaised: raised,
+      ...(forIssue ? { validationFocus: focusIssue } : {}),
+    });
+  };
+  const removePlanRow = (indexPath) => {
+    const target = planRowAt(indexPath);
+    if (target) onRemoveRow?.(target.list, target.row.id);
+  };
+
   const leftAction =
     activeDrilldownPath.length > 0
       ? {
@@ -4657,6 +4729,21 @@ function RepeatableEditorScreen({
     theme,
   });
 
+  // `sheet`: the plan's, whose handle stands over them.
+  const renderFields = (sheet = null) => (
+    <KeyboardFormScrollView
+      keyboard={editorScroll}
+      sheet={sheet}
+      contentContainerStyle={{ padding: 16, ...(sheet ? { paddingTop: 4 } : null) }}
+      style={{ backgroundColor: theme.color.background }}
+      scrollEnabled={!planQuestion}
+    >
+      <View style={{ flexGrow: 1 }}>
+        {activeSectionBody || renderElements(screen.repInfo?.field?.elements || [], renderOptions)}
+      </View>
+    </KeyboardFormScrollView>
+  );
+
   return (
     <View style={{ flex: 1, backgroundColor: theme.color.background }}>
       <View pointerEvents={planQuestion ? 'none' : 'auto'} style={waitingForQuestion}>
@@ -4671,68 +4758,29 @@ function RepeatableEditorScreen({
         />
       </View>
       <FieldHighlightProvider value={editorHighlight}>
-        <KeyboardFormScrollView
-          keyboard={editorScroll}
-          contentContainerStyle={{ padding: 16 }}
-          style={{ backgroundColor: theme.color.background }}
-          scrollEnabled={!planQuestion}
-        >
-          {screen.buildingPlan &&
-            ['floors', 'rooms'].includes(
-              screen.buildingPlan.editor.resolveRow(screen.buildingPlan.path).node.nodeKey
-            ) && (
-              <BuildingPlanCanvas
-                onMessageBox={requestMessageBox}
-                context={screen.buildingPlan}
-                readOnly={readOnly}
-                question={planQuestion}
-                questionTop={planQuestionTop}
-                onDrawingOffset={(y) => {
-                  planDrawingOffset.current = y;
-                }}
-                onFocusRow={(indexPath) => {
-                  const record = screen.buildingPlan.editor.getRecord();
-                  let row = record;
-                  const path = indexPath.map((part) => {
-                    row = row.repeatable[part.key][part.index];
-                    return { key: part.key, id: row.id };
-                  });
-                  const local = path.slice(screen.buildingPlan.path.length);
-                  if (!local.length) return;
-                  const target = local.at(-1);
-                  const info = controller.repeatableMetadata.byPreferredKey?.get(target.key);
-                  // Opened for a validation issue: the nested row focuses the issue's field.
-                  const { focusPath, focusIssue } = screen.buildingPlan;
-                  const forIssue =
-                    focusIssue && JSON.stringify(indexPath) === JSON.stringify(focusPath);
-                  if (info)
-                    screen.openBuildingPlanRow?.({
-                      field: info.field,
-                      controller,
-                      parentPath: local.slice(0, -1),
-                      repeatableKey: target.key,
-                      repInfo: info,
-                      instanceId: target.id,
-                      mode: 'edit',
-                      draft: row,
-                      ...(forIssue ? { validationFocus: focusIssue } : {}),
-                    });
-                }}
-              />
-            )}
-          <View
-            pointerEvents={planQuestion ? 'none' : 'auto'}
-            style={[{ flexGrow: 1 }, waitingForQuestion]}
-          >
-            {planIssues.length > 0 && (
-              <Text accessibilityRole="alert" style={{ color: theme.color.error }}>
-                {buildingPlanIssueMessages(planIssues).join(' ')}
-              </Text>
-            )}
-            {activeSectionBody ||
-              renderElements(screen.repInfo?.field?.elements || [], renderOptions)}
-          </View>
-        </KeyboardFormScrollView>
+        {screen.buildingPlan ? (
+          <PlanEditor
+            api={planApi}
+            context={screen.buildingPlan}
+            row={planRow}
+            readOnly={readOnly}
+            active={isActive}
+            startsRaised={
+              screen.mode === 'create' || screen.planRaised || Boolean(screen.validationFocus)
+            }
+            question={planQuestion}
+            questionTop={planQuestion ? planQuestionTop : null}
+            issues={planIssues}
+            onMessageBox={requestMessageBox}
+            onOpenRow={openPlanRow}
+            onRemoveRow={removePlanRow}
+            renderFields={renderFields}
+            // Pulled up again, they start from their first page.
+            onLowered={() => setActiveDrilldownPath([])}
+          />
+        ) : (
+          renderFields()
+        )}
       </FieldHighlightProvider>
       <FormNavigationSheet
         visible={navigationSheetVisible}

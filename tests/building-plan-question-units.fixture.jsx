@@ -20,6 +20,11 @@ function listRows(label) {
   );
 }
 
+/** The fields of the floor or room on top, pulled up over its plan. */
+async function showFields() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Show the fields' }));
+}
+
 const answer = (value) => ({ choice: [{ value, label: value }], other: [] });
 const named = (label) => ({ choice: [], other: [{ label }] });
 
@@ -88,9 +93,11 @@ export function runBuildingPlanQuestionUnitsTests(FormRenderer) {
     for (let level = 0; level < 2; level++)
       fireEvent.click(await screen.findByRole('button', { name: 'View', exact: true }));
     fireEvent.click((await listRows('Floors'))[0]);
+    await showFields();
     const rooms = (await screen.findByText('Rooms', { exact: true })).closest('div').parentElement;
     fireEvent.click(within(rooms).getByRole('button', { name: 'View', exact: true }));
     fireEvent.click((await listRows('Rooms'))[0]);
+    await showFields();
     const height = (await screen.findAllByLabelText(/Structural clear height \[ft\]/)).at(-1);
     fireEvent.change(height, { target: { value: '8.2' } });
     fireEvent.blur(height);
@@ -100,5 +107,8 @@ export function runBuildingPlanQuestionUnitsTests(FormRenderer) {
     expect(screen.getByRole('button', { name: 'Kitchen: 9.84 ft' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel edit' }));
     await waitFor(() => expect(screen.queryByText('Shared wall: choose one value')).toBeNull());
+    // Cancelled, the field shows the height the room still has.
+    const heights = () => screen.getAllByLabelText(/Structural clear height \[ft\]/);
+    await waitFor(() => expect(heights().at(-1).value).toBe('9.84'));
   });
 }
