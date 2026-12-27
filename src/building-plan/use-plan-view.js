@@ -87,6 +87,7 @@ export function usePlanView(options) {
       managedTransactions: true,
       editingPolicy: EDITING_POLICY,
       scope: scope || {},
+      gridSize: PhonePlanView.gridSize,
       locale: presentation.locale,
       measurementSystem: presentation.measurementSystem,
       // The door cut, core's question (G34): asked as the others, the edit shown done.
@@ -143,7 +144,7 @@ export function usePlanView(options) {
     made.sync = () => {
       made.behind = !host.current.active;
       if (made.behind) return;
-      controller.syncFromState();
+      controller.followRecord();
       controller.emitUpdate();
     };
     setPlan(made);

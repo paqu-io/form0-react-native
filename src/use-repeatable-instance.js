@@ -60,7 +60,7 @@ export function useRepeatableInstanceEngine({
   const modeRef = useEngineMode(engineRef, mode, (engine) => syncState(engine));
   const baseValuesRef = useRef(baseValues || {});
   const valuesRef = useRef(initialInstance?.values || {});
-  const repeatableStateRef = useRef(cloneDeep(initialInstance?.repeatable || {}));
+  const repeatableStateRef = useRef(repeatableState);
   const optionsRef = useRef(options || {});
   const initialSeedSignature = useMemo(
     () => buildInstanceSeedSignature(initialInstance),
@@ -76,7 +76,11 @@ export function useRepeatableInstanceEngine({
   }, [repeatableState]);
   const baseValuesSignature = useMemo(() => JSON.stringify(baseValues || {}), [baseValues]);
 
+  // The row this started with is in the states already: set again, its form was worked out twice.
+  const seededWith = useRef(initialSeedSignature);
   useEffect(() => {
+    if (seededWith.current === initialSeedSignature) return;
+    seededWith.current = initialSeedSignature;
     valuesRef.current = cloneDeep(initialInstance?.values || {});
     const nextRepeatableState = cloneDeep(initialInstance?.repeatable || {});
     repeatableStateRef.current = nextRepeatableState;
@@ -215,15 +219,9 @@ export function useRepeatableInstanceEngine({
     [buildEngine, repInfo, schema, syncState, endScope]
   );
 
-  useEffect(() => {
-    rebuildEngine(valuesRef.current);
-  }, [rebuildEngine]);
-
+  // One effect for both: with one each, a row's engine was built twice as the row opened.
   useEffect(() => {
     baseValuesRef.current = baseValues || {};
-    if (!engineRef.current) {
-      return;
-    }
     rebuildEngine(valuesRef.current);
   }, [baseValuesSignature, rebuildEngine]);
 

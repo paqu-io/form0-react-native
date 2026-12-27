@@ -82,8 +82,6 @@ import {
   resolveDatasetRowTitle,
   getBuildingPlanMetadata,
   createBuildingPlanEditor,
-  resolveBuildingPlanRow,
-  createRecordEvaluator,
   generateUuidV7,
   isBuildingPlanInternalCollection,
   buildingPlanIssueFocus,
@@ -91,6 +89,7 @@ import {
 } from 'form0-core';
 import { PlanEditor } from './building-plan/plan-editor.jsx';
 import { PlanStill } from './building-plan/plan-still.jsx';
+import { usePlanEvaluator } from './building-plan/use-plan-evaluator.js';
 import {
   NewerPlanPanel,
   findNewerPlan,
@@ -1619,6 +1618,7 @@ function FormRendererContent({
   ]);
   const diagnosticGeneration = useMemo(() => ({}), [finalSchema, diagnosticSeedSignature]);
 
+  const planEvaluator = usePlanEvaluator(finalSchema, engineOptions);
   const openRepeatableEditor = useCallback(
     ({
       field,
@@ -1692,13 +1692,7 @@ function FormRendererContent({
           meta,
           path,
           scopeId,
-          evaluator:
-            controller.buildingPlan?.evaluator ||
-            createRecordEvaluator({
-              schema: finalSchema,
-              ...engineOptions,
-              diagnostics: { console: false },
-            }),
+          evaluator: controller.buildingPlan?.evaluator || planEvaluator(),
           evaluationValues: controller.buildingPlan?.evaluationValues || frozenParentValues,
           focusPath: buildingPlanFocusPath,
           focusIssue: buildingPlanFocusIssue,
@@ -1738,6 +1732,7 @@ function FormRendererContent({
       pushRepeatableScreen,
       diagnosticGeneration,
       finalSchema,
+      planEvaluator,
       buildingPlanLocale,
       buildingPlanMeasurementSystem,
     ]
@@ -2655,12 +2650,8 @@ function FormRendererContent({
         if (updated.status !== 'applied')
           throw new TypeError('Resolve or cancel the pending BuildingPlan edit before saving.');
         if (updated.issues.length) throw new TypeError(updated.issues[0].message);
-        payload = {
-          ...resolveBuildingPlanRow(editor.getRecord(), path),
-          ...payload,
-          values: resolveBuildingPlanRow(editor.getRecord(), path).values,
-          repeatable: resolveBuildingPlanRow(editor.getRecord(), path).repeatable,
-        };
+        const saved = editor.getRow(path);
+        payload = { ...saved, ...payload, values: saved.values, repeatable: saved.repeatable };
         const accepted = editor.acceptRow(scopeId);
         if (accepted.issues.length) throw new TypeError(accepted.issues[0].message);
         if (screen.controller.buildingPlan) {
@@ -4032,9 +4023,9 @@ function RepeatableEditorScreen({
   // (as on the web: Cancel puts a typed value back).
   const adoptPlanRow = useCallback(() => {
     const context = screen.buildingPlan;
-    // Opening a child also publishes; browsing a readonly row is not a value write.
+    // A child added publishes too; browsing a readonly row is not a value write.
     if (!context || readOnly || !context.editor.hasEditor(context.scopeId)) return;
-    const row = resolveBuildingPlanRow(context.editor.getRecord(), context.path);
+    const row = context.editor.getRow(context.path);
     if (!row) return;
     const own = pickOwnedValues(screen.repInfo?.fields, row.values);
     incomingPlanValues.current = JSON.stringify(own);
@@ -4173,7 +4164,7 @@ function RepeatableEditorScreen({
       const context = screen.buildingPlan;
       if (!context || readOnly) return null;
       try {
-        const row = resolveBuildingPlanRow(context.editor.getRecord(), context.path);
+        const row = context.editor.getRow(context.path);
         const result = await settleBuildingPlanQuestions(
           context.editor,
           context.editor.updateRow(context.scopeId, row, { resetProperties: [dataName] }),
