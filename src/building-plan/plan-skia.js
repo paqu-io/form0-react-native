@@ -1,6 +1,7 @@
 /**
- * Skia, which draws the plan when the app has `@shopify/react-native-skia` in it; without it the
- * plan is drawn as SVG, slower. It is looked for when the first plan opens, not with the form.
+ * Skia (`@shopify/react-native-skia`), which draws the plan. In an app built without its native part
+ * the plan is drawn as SVG, much slower, and a warning says so. It is looked for when the first plan
+ * opens, not with the form.
  */
 import { Image, Platform } from 'react-native';
 import { FORM0_FONT_FAMILY_BY_WEIGHT, form0Fonts } from '../fonts.js';
@@ -29,7 +30,13 @@ function find() {
 
 /** `{ SkiaPictureView }`, or null when the app has no Skia. */
 export function planSkia() {
-  if (skia === undefined) skia = find();
+  if (skia !== undefined) return skia;
+  skia = find();
+  if (!skia && Platform.OS !== 'web')
+    console.warn(
+      'form0: the building plan is drawn as SVG, which is slow. Install @shopify/react-native-skia ' +
+        '2.6 or newer and build the app again.'
+    );
   return skia;
 }
 
