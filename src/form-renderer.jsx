@@ -87,7 +87,20 @@ import {
   buildingPlanIssueFocus,
   buildingPlanRowTitle,
 } from 'form0-core';
+import { planFindings } from 'form0-core/building-plan/canvas';
+import {
+  NO_PLAN_REFUSALS,
+  nextPlanRefusals,
+  withPlanRefusals,
+} from 'form0-core/building-plan/canvas/internals';
+import {
+  floorEntryProblems,
+  planEntryIssues,
+  planFindingTags,
+} from './building-plan/form-issues.js';
 import { PlanEditor } from './building-plan/plan-editor.jsx';
+import { PlanFindingsProvider } from './building-plan/plan-findings-context.jsx';
+import { PlanLayersProvider } from './building-plan/plan-layers.jsx';
 import { PlanStill } from './building-plan/plan-still.jsx';
 import { usePlanEvaluator } from './building-plan/use-plan-evaluator.js';
 import {
@@ -351,7 +364,7 @@ function hasSectionNodes(sectionTree = []) {
 /**
  * `presentField` shows plan fields as the canvas does ("Height [m]"). `fields` gives the label
  * when an issue arrives without its field (the summary prepared by the managed events carries
- * names only, so the cards showed data names).
+ * names only, so the cards showed data names). `fieldTag` says a plan field's side after it.
  */
 function buildNavigationIssues(
   summary,
@@ -360,7 +373,8 @@ function buildNavigationIssues(
   pathLabeler,
   resolveHiddenValue,
   presentField,
-  fields = []
+  fields = [],
+  fieldTag
 ) {
   if (!summary?.hasErrors) {
     return [];
@@ -385,21 +399,27 @@ function buildNavigationIssues(
         ? sectionPath[sectionPath.length - 1]
         : null;
     const sectionLabel = sectionId ? sectionMetadata?.[sectionId]?.label || sectionId : null;
+    const instancePath = issue?.instancePath || [];
+    const label =
+      (field && presentField ? presentField(field)?.label : field?.label) ||
+      fieldName ||
+      `Issue ${index + 1}`;
+    const tag = fieldName ? fieldTag?.(fieldName, instancePath) : null;
+    const message = issue?.message || issue?.errorMessage || 'Validation issue';
+    const recordPathLabel = pathLabeler?.(instancePath) || '';
 
     return {
       id: `${fieldName || 'issue'}-${index}`,
       fieldName,
       hidden: issue?.hidden === true,
       resolve: resolveHiddenValue,
-      label:
-        (field && presentField ? presentField(field)?.label : field?.label) ||
-        fieldName ||
-        `Issue ${index + 1}`,
-      message: issue?.message || issue?.errorMessage || 'Validation issue',
-      instancePath: issue?.instancePath || [],
+      label: tag ? `${label} · ${tag}` : label,
+      message,
+      messages: [message],
+      instancePath,
+      recordPathLabel,
       sectionId,
-      sectionLabel:
-        [pathLabeler?.(issue.instancePath || []), sectionLabel].filter(Boolean).join(' / ') || null,
+      sectionLabel: [recordPathLabel, sectionLabel].filter(Boolean).join(' / ') || null,
       issue,
     };
   });
@@ -950,6 +970,14 @@ function FormRendererContent({
       }),
     [elements]
   );
+  // For the labels in the list of issues: a Submit finds those in the rows too.
+  const labelledFields = useMemo(
+    () => [
+      ...collectValidatableFields(elements, { includeRepeatableChildren: true }),
+      ...validatableRootFields,
+    ],
+    [elements, validatableRootFields]
+  );
 
   // Resolve repeatable key helper for section hierarchy
   const resolveRepeatableKey = useCallback((field) => {
@@ -1374,7 +1402,14 @@ function FormRendererContent({
           ? (finding) => recordCoordinator.resolveHiddenValue(finding, onResolveHiddenValue)
           : undefined,
         buildingPlanPresentation.field,
-        validatableRootFields
+        labelledFields,
+        showRootValidationList
+          ? planFindingTags({
+              metadata: getBuildingPlanMetadata(finalSchema),
+              record: recordCoordinator?.capture(),
+              presentation: buildingPlanPresentation,
+            })
+          : undefined
       ),
     [
       fieldToSectionPath,
@@ -1385,8 +1420,21 @@ function FormRendererContent({
       recordCoordinator,
       finalSchema,
       buildingPlanPresentation,
-      validatableRootFields,
+      labelledFields,
+      showRootValidationList,
     ]
+  );
+  // The plans list and mark those on their rows, once a Save was tried.
+  const findingsOnPlans = useMemo(
+    () =>
+      showRootValidationList && rootNavigationIssues.length
+        ? planFindings({
+            metadata: getBuildingPlanMetadata(finalSchema),
+            record: recordCoordinator.capture(),
+            issues: rootNavigationIssues,
+          })
+        : [],
+    [showRootValidationList, rootNavigationIssues, finalSchema, recordCoordinator]
   );
   // Always available from the title (review of 2026-11-17), as the panel is on web. Before, it
   // needed sections, forceShowNavigationPanel or a failed submit.
@@ -2380,7 +2428,8 @@ function FormRendererContent({
                 planField,
                 fieldReadOnly,
                 controller,
-                buildingPlanPresentation
+                buildingPlanPresentation,
+                Boolean(state?.refused?.[dataName])
               )}
               field={field}
               value={fieldValue}
@@ -3062,36 +3111,38 @@ function FormRendererContent({
           <MediaPickerProvider picker={mediaPicker}>
             <FieldRegistryProvider registry={registry} renderers={renderers}>
               <FieldHighlightProvider value={rootHighlight}>
-                <FormRendererInner
-                  showHeader={showHeader}
-                  activeRepeatableScreen={activeRepeatableScreen}
-                  formName={formName}
-                  interactionMode={interactionMode}
-                  requestCancel={typeof onRequestClose === 'function' ? requestCancel : undefined}
-                  handlePrimaryAction={hasPrimaryAction ? handlePrimaryAction : undefined}
-                  enterEditMode={enterEditMode}
-                  editBlocked={Boolean(newerPlan)}
-                  canPrimaryAction={canPrimaryAction}
-                  primaryActionMode={primaryActionMode}
-                  primaryActionLabel={resolvedPrimaryActionLabel}
-                  headerAccessory={headerAccessory}
-                  showPrimaryActionsInViewMode={showPrimaryActionsInViewMode}
-                  canOpenNavigationSheet={rootNavigationPanelAvailable}
-                  navigationSections={sectionTree}
-                  navigationIssues={showRootValidationList ? rootNavigationIssues : []}
-                  navigationValidationEnabled={submitCount > 0}
-                  onNavigateToSection={navigateToRootSection}
-                  onSelectValidationIssue={navigateToRootValidationIssue}
-                  activeNavigationSectionId={activeDrilldownSectionId}
-                  renderRepeatableScreens={renderRepeatableScreens}
-                  renderMainFormContent={renderMainFormContent}
-                  // Drilldown state props
-                  isRootPage={isRootPage}
-                  isNestedDrilldownPage={isNestedDrilldownPage}
-                  isRepeatableFirstPage={isRepeatableFirstPage}
-                  activeDrilldownSectionInfo={activeDrilldownSectionInfo}
-                  popDrilldownLevel={popDrilldownLevel}
-                />
+                <PlanFindingsProvider value={findingsOnPlans}>
+                  <FormRendererInner
+                    showHeader={showHeader}
+                    activeRepeatableScreen={activeRepeatableScreen}
+                    formName={formName}
+                    interactionMode={interactionMode}
+                    requestCancel={typeof onRequestClose === 'function' ? requestCancel : undefined}
+                    handlePrimaryAction={hasPrimaryAction ? handlePrimaryAction : undefined}
+                    enterEditMode={enterEditMode}
+                    editBlocked={Boolean(newerPlan)}
+                    canPrimaryAction={canPrimaryAction}
+                    primaryActionMode={primaryActionMode}
+                    primaryActionLabel={resolvedPrimaryActionLabel}
+                    headerAccessory={headerAccessory}
+                    showPrimaryActionsInViewMode={showPrimaryActionsInViewMode}
+                    canOpenNavigationSheet={rootNavigationPanelAvailable}
+                    navigationSections={sectionTree}
+                    navigationIssues={showRootValidationList ? rootNavigationIssues : []}
+                    navigationValidationEnabled={submitCount > 0}
+                    onNavigateToSection={navigateToRootSection}
+                    onSelectValidationIssue={navigateToRootValidationIssue}
+                    activeNavigationSectionId={activeDrilldownSectionId}
+                    renderRepeatableScreens={renderRepeatableScreens}
+                    renderMainFormContent={renderMainFormContent}
+                    // Drilldown state props
+                    isRootPage={isRootPage}
+                    isNestedDrilldownPage={isNestedDrilldownPage}
+                    isRepeatableFirstPage={isRepeatableFirstPage}
+                    activeDrilldownSectionInfo={activeDrilldownSectionInfo}
+                    popDrilldownLevel={popDrilldownLevel}
+                  />
+                </PlanFindingsProvider>
                 <OperationAlertDialog
                   visible={Boolean(activeAlert)}
                   alert={activeAlert}
@@ -3607,11 +3658,12 @@ function NavigationSectionTree({ sections = [], activeSectionId = null, onSelect
 // How a building plan field presents its position and the source of its value: a tag after
 // the label, and inside the control the inherited source or the reset button, as core words them
 // in the plan's language (`presentation.fieldTag`, `fieldSource`, G35, 2026-12-15, as the web).
-// "Shared wall" opens its note, as on the web (aligned 2026-12-15).
-function buildingPlanFieldPresentation(planField, readOnly, controller, presentation) {
+// "Shared wall" opens its note, as on the web (aligned 2026-12-15). A value the plan refused shows
+// no source: the source is the plan's, not the typed value's.
+function buildingPlanFieldPresentation(planField, readOnly, controller, presentation, refused) {
   if (!planField) return null;
   const labelTag = presentation.fieldTag(planField);
-  const source = presentation.fieldSource(planField, { readOnly });
+  const source = refused ? null : presentation.fieldSource(planField, { readOnly });
   if (!labelTag && !source) return null;
   return {
     labelTag,
@@ -4010,6 +4062,8 @@ function RepeatableEditorScreen({
   });
   const [planRevision, setPlanRevision] = useState(0);
   const [planIssues, setPlanIssues] = useState([]);
+  // Typed values the plan refused, by field: their fields' errors, as on the web.
+  const [planRefusals, setPlanRefusals] = useState(NO_PLAN_REFUSALS);
   const incomingPlanValues = useRef(null);
   const domainRevision = screen.buildingPlan?.editor.getState().revision;
   useEffect(() => {
@@ -4039,6 +4093,8 @@ function RepeatableEditorScreen({
     return context.editor.subscribe(() => {
       setPlanRevision(context.editor.getRevision());
       setPlanIssues([]);
+      // The plan's values replace the form's below, a refused one included.
+      setPlanRefusals(NO_PLAN_REFUSALS);
       adoptPlanRow();
     });
   }, [screen.buildingPlan, adoptPlanRow]);
@@ -4090,6 +4146,7 @@ function RepeatableEditorScreen({
           if (asked.status === 'pending' && result.status === 'unchanged') adoptPlanRow();
           if (!['draft', 'unchanged', 'invalid'].includes(result.status))
             setPlanIssues(result.issues);
+          setPlanRefusals((current) => nextPlanRefusals(current, result));
           return result;
         } catch (error) {
           if (context.editor.hasEditor(context.scopeId) && !planDraft.current.readOnly)
@@ -4546,6 +4603,24 @@ function RepeatableEditorScreen({
       ),
     [editorFieldToSectionPath, editorSectionMetadata, entryValidationSummary, entryPresentation]
   );
+  // What the plan holds against the entry comes first, once Save was tried.
+  const tried = submitCount > 0;
+  const entryPlanIssues = useMemo(
+    () =>
+      tried
+        ? planEntryIssues({
+            problems: floorEntryProblems(screen.buildingPlan, entryPresentation),
+            refusals: planRefusals,
+            fields: validationFields,
+            presentField: entryPresentation.field,
+          })
+        : [],
+    [tried, screen.buildingPlan, planRevision, planRefusals, validationFields, entryPresentation]
+  );
+  const shownEntryIssues = [
+    ...entryPlanIssues,
+    ...(showEntryValidationList ? entryNavigationIssues : []),
+  ];
   // Always available, as on the root (see rootNavigationPanelAvailable).
   const canOpenNavigationSheet = true;
 
@@ -4553,7 +4628,24 @@ function RepeatableEditorScreen({
     if (readOnly) return;
     await pendingPlanCompletion.current;
     const completed = await completePlanRow(null, true);
-    if (completed && !['applied', 'unchanged'].includes(completed.status)) return;
+    if (completed && !['applied', 'unchanged'].includes(completed.status)) {
+      // A value the form rejects ('invalid') or the plan refused ('conflict'): its field says why.
+      if (!['invalid', 'conflict'].includes(completed.status)) return;
+      setSubmitCount((count) => count + 1);
+      submissionReporter.blocked('Row save');
+      const refused = completed.refusedFields?.[0]?.dataName;
+      navigateToValidationIssue(
+        refused ? { fieldName: refused } : getFirstValidationIssue(entryValidationSummary)
+      );
+      return;
+    }
+    // Problems to fix in the plan keep a floor's entry open; read after its values.
+    if (floorEntryProblems(screen.buildingPlan, entryPresentation).length) {
+      setSubmitCount((count) => count + 1);
+      submissionReporter.blocked('Row save');
+      afterKeyboardCloses(() => planApi.current?.showIssues());
+      return;
+    }
     if (rowEvents.record || rowEvents.lifecycle) {
       setSubmitCount((count) => count + 1);
       const closeTarget = rowEvents.captureClose();
@@ -4640,19 +4732,20 @@ function RepeatableEditorScreen({
       },
     };
   };
-  const openPlanRow = (indexPath, { raised = false } = {}) => {
+  const openPlanRow = (indexPath, { raised = false, fieldName = null } = {}) => {
     const target = planRowAt(indexPath);
     if (!target) return;
     // Opened for a validation issue: the nested row focuses the issue's field.
     const { focusPath, focusIssue } = screen.buildingPlan;
     const forIssue = focusIssue && JSON.stringify(indexPath) === JSON.stringify(focusPath);
+    const validationFocus = fieldName ? { fieldName } : forIssue ? focusIssue : null;
     screen.openBuildingPlanRow?.({
       ...target.list,
       instanceId: target.row.id,
       mode: 'edit',
       draft: target.row,
       planRaised: raised,
-      ...(forIssue ? { validationFocus: focusIssue } : {}),
+      ...(validationFocus ? { validationFocus } : {}),
     });
   };
   const removePlanRow = (indexPath) => {
@@ -4695,7 +4788,14 @@ function RepeatableEditorScreen({
         : null;
   const headerTitle = activeDrilldownSectionInfo?.label || entryTitle;
   const renderOptions = {
-    state: { values, visible, required, read_only, errors },
+    state: {
+      values,
+      visible,
+      required,
+      read_only,
+      errors: withPlanRefusals(errors, planRefusals),
+      refused: planRefusals,
+    },
     setValue,
     readOnly,
     submitCount,
@@ -4745,7 +4845,7 @@ function RepeatableEditorScreen({
           rightAction={rightAction}
           showPrimaryActionsInViewMode={false}
           onTitlePress={canOpenNavigationSheet ? navigationSheet.open : undefined}
-          issueCount={showEntryValidationList ? entryNavigationIssues.length : 0}
+          issueCount={shownEntryIssues.length}
         />
       </View>
       <FieldHighlightProvider value={editorHighlight}>
@@ -4762,8 +4862,10 @@ function RepeatableEditorScreen({
             question={planQuestion}
             questionTop={planQuestion ? planQuestionTop : null}
             issues={planIssues}
+            refusedInField={Object.keys(planRefusals).some(Boolean)}
             onMessageBox={requestMessageBox}
             onOpenRow={openPlanRow}
+            onFocusField={(fieldName) => navigateToValidationIssue({ fieldName })}
             onRemoveRow={removePlanRow}
             renderFields={renderFields}
             // Pulled up again, they start from their first page.
@@ -4777,7 +4879,7 @@ function RepeatableEditorScreen({
         visible={navigationSheetVisible}
         title={screen.field?.label || 'Entry navigation'}
         sections={editorSectionTree}
-        issues={showEntryValidationList ? entryNavigationIssues : []}
+        issues={shownEntryIssues}
         validationEnabled={submitCount > 0}
         activeSectionId={activeDrilldownSectionId}
         onClose={navigationSheet.close}
@@ -4785,7 +4887,13 @@ function RepeatableEditorScreen({
         onSelectSection={(sectionId) =>
           navigationSheet.closeThen(() => navigateToEditorSection(sectionId))
         }
-        onSelectIssue={(issue) => navigationSheet.closeThen(() => navigateToValidationIssue(issue))}
+        onSelectIssue={(issue) =>
+          navigationSheet.closeThen(() =>
+            issue.planPath
+              ? planApi.current?.showRow(issue.planPath)
+              : navigateToValidationIssue(issue)
+          )
+        }
       />
       {planQuestion && (
         <PlanQuestionSheet alert={planQuestion} onClose={closeAlert} onTop={setPlanQuestionTop} />
@@ -4926,7 +5034,9 @@ export function FormRenderer({ locale = 'en', ...props }) {
   return (
     <BuildingPlanPresentationProvider schema={props.schema} locale={locale}>
       <RecordCoordinatorProvider {...props}>
-        <FormRendererContent {...props} />
+        <PlanLayersProvider>
+          <FormRendererContent {...props} />
+        </PlanLayersProvider>
       </RecordCoordinatorProvider>
     </BuildingPlanPresentationProvider>
   );

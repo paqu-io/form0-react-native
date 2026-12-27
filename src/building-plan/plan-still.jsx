@@ -10,6 +10,8 @@ import { planText } from 'form0-core/building-plan/canvas';
 import { useTheme } from '../theme-context.jsx';
 import { Text } from '../typography.jsx';
 import { PlanDrawing } from './plan-drawing.jsx';
+import { issueCount } from './plan-issue-list.jsx';
+import { usePlanIssues } from './use-plan-issues.js';
 import { usePlanView } from './use-plan-view.js';
 
 const STILL_HEIGHT = 262;
@@ -62,7 +64,8 @@ function FloorChip({ label, on = false, disabled = false, icon: Icon = null, onP
 export function PlanStill({ meta, record, readOnly, onAddFloor, onOpenFloor, lastFloor }) {
   const { theme } = useTheme();
   const { color } = theme;
-  const { view, panel, floors } = usePlanView({ meta, record, scope: NO_SCOPE, readOnly: true });
+  const plan = usePlanView({ meta, record, scope: NO_SCOPE, readOnly: true });
+  const { view, panel, floors } = plan;
   const [width, setWidth] = useState(0);
   useEffect(() => {
     const last = floors.floors.find((floor) => floor.rowId === lastFloor.current);
@@ -72,6 +75,14 @@ export function PlanStill({ meta, record, readOnly, onAddFloor, onOpenFloor, las
     if (view && width > 0) view.setSize(width, STILL_HEIGHT, PixelRatio.get());
   }, [view, width]);
   const shown = floors.floors.find((floor) => floor.active) || null;
+  const items = usePlanIssues({
+    plan,
+    scopePath: shown && [
+      { key: meta.repeatablesByNodeKey.floors.preferredKey, id: shown.rowId },
+    ],
+    readRepeatable: () => record.repeatable,
+    revision: record.repeatable,
+  });
   const OpenIcon = readOnly ? Maximize2 : Pencil;
   const open = () => shown && onOpenFloor(shown.rowId);
   // Another floor is shown whole.
@@ -149,6 +160,9 @@ export function PlanStill({ meta, record, readOnly, onAddFloor, onOpenFloor, las
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
           <Text style={{ color: color.foreground, fontSize: 15, fontWeight: '600' }}>
             {shown.label}
+            {items.length ? (
+              <Text style={{ color: color.error }}>{`  ·  ${issueCount(items.length)}`}</Text>
+            ) : null}
           </Text>
           <Text style={{ flexShrink: 1, color: color.description, fontSize: 15 }}>
             {(panel?.facts || []).join(' · ')}

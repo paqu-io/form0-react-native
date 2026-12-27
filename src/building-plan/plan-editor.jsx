@@ -6,40 +6,31 @@
  */
 import React, { useEffect, useImperativeHandle, useMemo, useRef } from 'react';
 import { Animated, PixelRatio, Pressable, View } from 'react-native';
-import { buildingPlanEntryElement, ownsBuildingPlanHistory } from 'form0-core';
+import { buildingPlanEntryElement } from 'form0-core';
 import { planText } from 'form0-core/building-plan/canvas';
 import { endTyping } from '../keyboard-dismiss.js';
 import { keyboardOverlap } from '../keyboard-layout.js';
 import { useTheme } from '../theme-context.jsx';
 import { PlanDrawing } from './plan-drawing.jsx';
 import { planFingers } from './plan-fingers.js';
-import { PlanOver, RefusalOverFields, ViewOnly } from './plan-over.jsx';
+import { historyOf } from './plan-history.js';
+import { PlanIssueCount, PlanIssueSheet } from './plan-issue-list.jsx';
+import { EDGE_OVER_PLAN, PlanOver, RefusalOverFields, ViewOnly } from './plan-over.jsx';
 import { PANEL_HEIGHT, PlanPanel, SheetHandle, sheetSurface } from './plan-panel.jsx';
+import { PlanShow } from './plan-show.jsx';
 import { PlanTyping, TYPING_HEIGHT } from './plan-typing.jsx';
+import { useEditorIssues } from './use-editor-issues.js';
 import { useEditorLayout } from './use-editor-layout.js';
 import { useKeyboardLift } from './use-keyboard-lift.js';
 import { useKeyboardTop } from './use-keyboard-top.js';
 import { usePlanQuestion } from './use-plan-question.js';
 import { usePlanView } from './use-plan-view.js';
 
-/** Undo and Redo of the entry's own edits; a refused one says why on the plan. */
-function historyOf({ editor, scopeId }, view, readOnly) {
-  const step = (direction) => {
-    const { issues } = editor[direction]({ scopeId });
-    if (issues?.length) view?.showIssues(issues);
-  };
-  return {
-    canUndo: !readOnly && ownsBuildingPlanHistory(editor, scopeId, 'undo'),
-    canRedo: !readOnly && ownsBuildingPlanHistory(editor, scopeId, 'redo'),
-    undo: () => step('undo'),
-    redo: () => step('redo'),
-  };
-}
-
 /**
  * @param {object} props
  * @param {{ current: object | null }} props.api what the entry's screen asks of it: `raise(then)`,
- *   the fields in sight, then `then()`; `back()`, one step back, false when there was none
+ *   the fields in sight, then `then()`; `back()`, one step back, false when there was none;
+ *   `showIssues()`, the list of the plan's issues; `showRow(path)`, a row's element on the plan
  * @param {object} props.context the entry's `{ editor, meta, path, scopeId, focusPath }`
  * @param {object} props.row the entry's row (`editor.resolveRow`)
  * @param {boolean} props.readOnly
@@ -48,8 +39,11 @@ function historyOf({ editor, scopeId }, view, readOnly) {
  * @param {object | null} props.question the plan question open over it
  * @param {number | null} props.questionTop where the question's card starts, in the window
  * @param {object[]} props.issues why the entry's own edit was refused
+ * @param {boolean} props.refusedInField a field says it too
  * @param {Function} props.onMessageBox asks a question
- * @param {(path: object[], options?: { raised?: boolean }) => void} props.onOpenRow
+ * @param {(path: object[], options?: { raised?: boolean, fieldName?: string | null }) => void}
+ *   props.onOpenRow `fieldName`: the field to go to in it
+ * @param {(fieldName: string) => void} props.onFocusField goes to a field of the entry's own
  * @param {(path: object[]) => void} props.onRemoveRow
  * @param {(sheet: object | null) => React.ReactNode} props.renderFields `sheet`: what the list of
  *   the fields tells the sheet it is on (`use-raised-sheet.js`)
@@ -57,8 +51,8 @@ function historyOf({ editor, scopeId }, view, readOnly) {
  */
 export function PlanEditor(props) {
   const { api, context, row, readOnly, active, startsRaised } = props;
-  const { question, questionTop, issues } = props;
-  const { onMessageBox, onOpenRow, onRemoveRow, renderFields, onLowered } = props;
+  const { question, questionTop, issues, refusedInField } = props;
+  const { onMessageBox, onOpenRow, onFocusField, onRemoveRow, renderFields, onLowered } = props;
   const { theme } = useTheme();
   const { nodeKey } = row.node;
   // The rows whose plan is edited; the others' is only looked at.
@@ -74,7 +68,7 @@ export function PlanEditor(props) {
     onFocusRow: onOpenRow,
     onMessageBox,
   });
-  const { view, panel, selection, messages, status, lengthField, lessMotion } = plan;
+  const { view, panel, selection, floors, messages, status, lengthField, lessMotion } = plan;
   const typing = Boolean(lengthField) && !question;
 
   const ofElement = Boolean(panel) && !panel.actions.some(({ id }) => id === 'select');
@@ -136,6 +130,8 @@ export function PlanEditor(props) {
     if (context.focusPath?.length > context.path.length) onOpenRow(context.focusPath);
   }, []);
 
+  const found = useEditorIssues({ plan, context, roomId, sheet, onOpenRow, onFocusField });
+
   useImperativeHandle(
     api,
     () => ({
@@ -153,6 +149,8 @@ export function PlanEditor(props) {
         }
         return Boolean(view?.stepBack());
       },
+      showIssues: found.show,
+      showRow: found.showRow,
     }),
     [edits, sheet.raise, sheet.lower, sheet.raised, typing, view]
   );
@@ -173,7 +171,8 @@ export function PlanEditor(props) {
     () => (filled ? renderFields(list) : null),
     [filled, renderFields, list]
   );
-  const refusal = !typing && !question && messages.messages.length > 0;
+  // Said over the fields, unless one of them says it itself.
+  const refusal = !typing && !question && !refusedInField && messages.messages.length > 0;
   const waits = question ? { opacity: 0.42 } : null;
   return (
     <View
@@ -209,8 +208,14 @@ export function PlanEditor(props) {
             // Over the fields while they are up, and beside what is typed.
             messages={raised || typing ? null : messages}
             history={historyOf(context, view, readOnly)}
+            issues={<PlanIssueCount count={found.count} onPress={found.show} />}
             bottom={PANEL_HEIGHT + inset}
           />
+          {raised ? null : (
+            <View style={{ position: 'absolute', top: EDGE_OVER_PLAN, right: EDGE_OVER_PLAN }}>
+              <PlanShow below={floors.below} inEntry={Boolean(roomId)} />
+            </View>
+          )}
           <PlanPanel
             panel={panel}
             onAction={act}
@@ -276,6 +281,7 @@ export function PlanEditor(props) {
           lessMotion={lessMotion}
         />
       ) : null}
+      <PlanIssueSheet {...found.list} />
     </View>
   );
 }

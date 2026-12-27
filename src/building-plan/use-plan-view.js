@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { BuildingPlanCanvasController, settleBuildingPlanQuestions } from 'form0-core';
 import { useTheme } from '../theme-context.jsx';
 import { PhonePlanView } from './phone-plan-view.js';
+import { usePlanLayers } from './plan-layers.jsx';
 import { skiaContext } from './plan-skia.js';
 import { planThemeOf } from './plan-theme.js';
 import { useBuildingPlanPresentation } from './presentation.jsx';
@@ -27,14 +28,6 @@ const NAMES = Object.freeze({
   columns: false,
   beams: false,
 });
-// The web's Show menu as it starts (its `DEFAULT_PLAN_LAYERS`).
-const LAYERS = Object.freeze({
-  lengths: true,
-  plaster: true,
-  floorBelow: true,
-  beams: true,
-  bands: false,
-});
 
 // The lengths a little larger than on the web: read at arm's length, tapped by a finger.
 const LENGTH_SCALE = 1.1;
@@ -45,6 +38,7 @@ const NOTHING = Object.freeze({
   floors: Object.freeze({ floors: Object.freeze([]), below: null }),
   messages: Object.freeze({ messages: Object.freeze([]), index: 0 }),
   status: Object.freeze({ hintKey: null, hintParams: null }),
+  problems: Object.freeze([]),
   lengthField: null,
 });
 
@@ -72,6 +66,7 @@ export function usePlanView(options) {
   const meta = context?.meta || options.meta;
   const presentation = useBuildingPlanPresentation();
   const { theme } = useTheme();
+  const { layers } = usePlanLayers();
   const lessMotion = useLessMotion();
   const host = useRef(null);
   host.current = { ...options, readOnly, active, presentation, theme };
@@ -124,8 +119,6 @@ export function usePlanView(options) {
     });
     if (early) view.showIssues(early);
     view.setTheme(planThemeOf(theme));
-    // The strip over an element's fields is small: where it is, not its lengths.
-    view.setLayers({ ...LAYERS, lengths: !element });
     view.setFocus(element);
     view.setHighlight(element);
     const hear = (name, read = (value) => value) =>
@@ -136,7 +129,8 @@ export function usePlanView(options) {
           return same ? current : { ...current, [name]: next };
         })
       );
-    ['panel', 'selection', 'floors', 'messages', 'status'].forEach((name) => hear(name));
+    const names = ['panel', 'selection', 'floors', 'messages', 'status', 'problems'];
+    names.forEach((name) => hear(name));
     hear('lengthField', fieldAnywhere);
     view.start();
     // What a screen under another one missed is taken over once it is shown again.
@@ -170,6 +164,12 @@ export function usePlanView(options) {
     if (active && plan.behind) plan.sync();
     plan.view.setShown(active);
   }, [plan, active]);
+  // What "Show" says; the strip over an element's fields is small: where it is, not its lengths.
+  const whole = !element;
+  useEffect(
+    () => void plan?.view.setLayers({ ...layers, lengths: whole && layers.lengths }),
+    [plan, layers, whole]
+  );
   useEffect(() => void plan?.view.setPresentation(presentation), [plan, presentation]);
   useEffect(() => void plan?.view.setTheme(planThemeOf(theme)), [plan, theme]);
   useEffect(

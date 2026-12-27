@@ -1,4 +1,7 @@
-/** What lies over the plan, above its panel: undo, redo and fit, and why an edit was refused. */
+/**
+ * What lies over the plan, above its panel: undo, redo, its issues, fit, and why an edit was
+ * refused.
+ */
 import React from 'react';
 import { Pressable, View } from 'react-native';
 import { AlertCircle, Lock, Maximize2, Redo2, Undo2, X } from 'lucide-react-native';
@@ -9,7 +12,10 @@ import { mixColors } from './plan-theme.js';
 
 const EDGE = 12;
 
-const floating = (theme) => ({
+export const EDGE_OVER_PLAN = EDGE;
+
+/** A button's surface over the plan. */
+export const floating = (theme) => ({
   borderRadius: 10,
   backgroundColor: theme.color.background,
   shadowColor: '#14171c',
@@ -103,9 +109,10 @@ export function Refusal({ messages, index, view }) {
  * @param {{ messages: string[], index: number } | null} props.messages
  * @param {{ canUndo: boolean, canRedo: boolean, undo: () => void, redo: () => void } | null}
  *   props.history null where nothing is edited
+ * @param {React.ReactNode} props.issues the plan's issues, between Redo and Fit
  * @param {number} props.bottom how far from the bottom they stand
  */
-export function PlanOver({ view, messages, history, bottom }) {
+export function PlanOver({ view, messages, history, issues, bottom }) {
   return (
     <View
       pointerEvents="box-none"
@@ -129,7 +136,9 @@ export function PlanOver({ view, messages, history, bottom }) {
             />
           </>
         ) : null}
-        <View pointerEvents="none" style={{ flex: 1 }} />
+        <View pointerEvents="box-none" style={{ flex: 1, alignItems: 'center' }}>
+          {issues}
+        </View>
         <OverButton icon={Maximize2} label={planText('plan.zoom.fit')} onPress={() => view.fit()} />
       </View>
     </View>
