@@ -11,6 +11,7 @@ import {
   RecordCoordinatorContext,
   consumeAppliedRecordTree,
 } from './record-context.jsx';
+import { engineWrittenNames, sameEntryData } from './utils/entry-data.js';
 import { useSubmissionReview } from './use-submission-review.js';
 import { getValidationPage, VALIDATION_PAGE_SIZE } from './utils/validation-pagination.js';
 import { SubmissionReview, submissionMessages } from './submission-review.jsx';
@@ -4027,17 +4028,23 @@ function RepeatableEditorScreen({
     return context.editor.subscribe(() => {
       setPlanRevision(context.editor.getRevision());
       setPlanIssues([]);
-      // Opening a child also publishes; browsing a readonly row is not a value write.
-      if (readOnly || !context.editor.hasEditor(context.scopeId)) return;
-      const row = resolveBuildingPlanRow(context.editor.getRecord(), context.path);
-      if (!row) return;
-      const own = pickOwnedValues(screen.repInfo?.fields, row.values);
-      incomingPlanValues.current = JSON.stringify(own);
-      setValues(own);
-      for (const [key, rows] of Object.entries(row.repeatable || {}))
-        setRepeatableInstances(key, rows, []);
-    });
+  // The plan's values in the form: after each plan change, and after a plan question cancelled
+  // (as on the web: Cancel puts a typed value back).
+  const adoptPlanRow = useCallback(() => {
+    const context = screen.buildingPlan;
+    // Opening a child also publishes; browsing a readonly row is not a value write.
+    if (!context || readOnly || !context.editor.hasEditor(context.scopeId)) return;
+    const row = resolveBuildingPlanRow(context.editor.getRecord(), context.path);
+    if (!row) return;
+    const own = pickOwnedValues(screen.repInfo?.fields, row.values);
+    incomingPlanValues.current = JSON.stringify(own);
+    setValues(own);
+    for (const [key, rows] of Object.entries(row.repeatable || {}))
+      setRepeatableInstances(key, rows, []);
   }, [screen.buildingPlan, screen.repInfo, setValues, setRepeatableInstances, readOnly]);
+      adoptPlanRow();
+    });
+  }, [screen.buildingPlan, adoptPlanRow]);
   useEffect(() => {
     const editor = screen.buildingPlan?.editor;
     if (readOnly) editor?.cancelUIRequests();
@@ -4078,22 +4085,25 @@ function RepeatableEditorScreen({
           };
           const result = await settleBuildingPlanQuestions(
             context.editor,
-            context.editor.completeRow(context.scopeId, row, { fieldName, finishAll }),
+            asked,
             requestMessageBox
           );
           if (!['draft', 'unchanged', 'invalid'].includes(result.status))
+          const asked = context.editor.completeRow(context.scopeId, row, { fieldName, finishAll });
             setPlanIssues(result.issues);
           return result;
         } catch (error) {
           if (context.editor.hasEditor(context.scopeId) && !planDraft.current.readOnly)
             setPlanIssues([{ message: error.message }]);
+          // A plan question cancelled leaves the plan as it was: the form takes its values back.
+          if (asked.status === 'pending' && result.status === 'unchanged') adoptPlanRow();
           return { status: 'invalid', issues: [{ message: error.message }] };
         }
       };
       pendingPlanCompletion.current = pendingPlanCompletion.current.then(run, run);
       return pendingPlanCompletion.current;
     },
-    [screen.buildingPlan, getEventBinding, requestMessageBox]
+    [screen.buildingPlan, getEventBinding, requestMessageBox, adoptPlanRow]
   );
   completePlanRowRef.current = completePlanRow;
   useEffect(() => {
@@ -4280,11 +4290,11 @@ function RepeatableEditorScreen({
     };
   }, [initialInstance, screen.screenId]);
 
-  const hasEntryChanges = useMemo(
-    () =>
-      !deepEqual(values, initialSnapshotRef.current.values) ||
-      !deepEqual(repeatable, initialSnapshotRef.current.repeatable),
-    [repeatable, values]
+  // An existing row asks on Cancel only when its data changed, as on the web: a plan draft's
+  // display state, the spelling of empty values and what only the engine writes don't count.
+  const engineWritten = useMemo(
+    () => engineWrittenNames(screen.repInfo?.field),
+    [screen.repInfo?.field]
   );
 
   const handleRepeatableFieldValueChange = useCallback(
@@ -4299,6 +4309,12 @@ function RepeatableEditorScreen({
   );
 
   const registerFieldContainer = useCallback((fieldName, node) => {
+  const hasEntryChanges = useMemo(() => {
+    const snapshot = initialSnapshotRef.current;
+    if (screen.mode === 'create')
+      return !deepEqual(values, snapshot.values) || !deepEqual(repeatable, snapshot.repeatable);
+    return !sameEntryData({ values, repeatable }, snapshot, { ignore: engineWritten });
+  }, [engineWritten, repeatable, values, screen.mode]);
     if (!fieldName) return;
     if (node) {
       fieldContainerRefs.current.set(fieldName, node);

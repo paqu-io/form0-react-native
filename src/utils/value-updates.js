@@ -1,4 +1,5 @@
 import { normalizeFieldValue, buildRepeatableMetadata } from 'form0-core';
+import { ENGINE_WRITTEN } from './entry-data.js';
 
 const clone = (value, seen = new Set()) => {
   if (value == null || typeof value !== 'object') return value;
@@ -62,9 +63,6 @@ export function normalizeUpdates(fields, updates, mode = 'edit') {
     })
   );
 }
-
-// The fields whose values only the engine writes (core's `assertWritableField` refuses them).
-const ENGINE_WRITTEN = new Set(['CalculatedField', 'LabelField', 'TitleField']);
 
 /**
  * The entries of `values` whose fields `fields` owns, but not the
