@@ -98,14 +98,15 @@ export function PlanEditor(props) {
     onPull: openDetails,
   });
   const { place } = spot;
-  const overlap = keyboardOverlap(place && { y: place.top, height: place.now }, keyboardTop);
-  const lift = useKeyboardLift({ typing, keyboardShown, overlap });
+  const overlap = keyboardOverlap(place && { y: place.top, height: place.height }, keyboardTop);
+  const { lift, expectKeyboard } = useKeyboardLift({ typing, keyboardShown, overlap });
+  const typingTop = !place ? 0 : place.height - Math.max(lift, inset) - TYPING_HEIGHT;
 
   const raised = sheet.raised && !question;
   const covered = !place
     ? 0
     : typing
-      ? planHeight - (place.now - lift - TYPING_HEIGHT)
+      ? planHeight - typingTop
       : edits && raised
         ? planHeight - strip
         : 0;
@@ -268,7 +269,10 @@ export function PlanEditor(props) {
           field={lengthField}
           messages={messages}
           status={status}
-          lift={lift}
+          top={typingTop}
+          from={place.height}
+          inset={inset}
+          onTouched={expectKeyboard}
           lessMotion={lessMotion}
         />
       ) : null}

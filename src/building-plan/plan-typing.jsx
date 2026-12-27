@@ -78,26 +78,33 @@ function reason({ field, messages, status }) {
  * @param {object} props.field its `lengthField` report
  * @param {{ messages: string[], index: number }} props.messages its `messages`
  * @param {{ hintKey: string | null, hintParams: object | null }} props.status its `status`
- * @param {number} props.lift how far over the bottom it stands (`use-keyboard-lift.js`)
+ * @param {number} props.top where it stands in the plan's part of the screen
+ * @param {number} props.from where it comes from: that part's bottom
+ * @param {number} props.inset the phone's own bar over that part, which its surface goes under
+ * @param {() => void} props.onTouched its field was touched: the keyboard is about to come
  * @param {() => boolean} props.lessMotion
  */
-export function PlanTyping({ view, field, messages, status, lift, lessMotion }) {
+export function PlanTyping(props) {
+  const { view, field, messages, status, top, from, inset, onTouched, lessMotion } = props;
   const { theme } = useTheme();
   const { color } = theme;
   const input = useRef(null);
-  const place = useRef(new Animated.Value(TYPING_HEIGHT)).current;
+  // Laid out at the top and moved down from there: a keyboard never covers its laid-out place.
+  // Android pushes the whole window up for a field that one covers, by where it is laid out, on top
+  // of the panel's own way up: the panel then came down from the top of the screen (2026-12-27).
+  const place = useRef(new Animated.Value(from)).current;
   useEffect(() => {
     if (lessMotion()) {
-      place.setValue(-lift);
+      place.setValue(top);
       return;
     }
     Animated.timing(place, {
-      toValue: -lift,
+      toValue: top,
       duration: 220,
       easing: Easing.out(Easing.cubic),
       useNativeDriver: true,
     }).start();
-  }, [place, lift, lessMotion]);
+  }, [place, top, lessMotion]);
 
   // Another length in the same field: its value selected, as the first one's when the field opens.
   const opened = useRef(field.key);
@@ -118,8 +125,8 @@ export function PlanTyping({ view, field, messages, status, lift, lessMotion }) 
       style={[
         sheetSurface(theme),
         {
-          bottom: 0,
-          height: TYPING_HEIGHT,
+          top: 0,
+          height: TYPING_HEIGHT + inset,
           paddingTop: 8,
           paddingHorizontal: 16,
           transform: [{ translateY: place }],
@@ -182,6 +189,7 @@ export function PlanTyping({ view, field, messages, status, lift, lessMotion }) 
             keyboardType={field.imperial ? 'default' : 'decimal-pad'}
             returnKeyType="done"
             value={field.text}
+            onPressIn={onTouched}
             onChangeText={(text) => view.lengthFieldTyped(text)}
             onSubmitEditing={apply}
             style={{
