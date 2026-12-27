@@ -1,7 +1,8 @@
-import React, { memo, useEffect, useId, useState } from 'react';
+import React, { memo, useEffect, useId, useRef, useState } from 'react';
 import { Platform, View } from 'react-native';
 import Svg, { ClipPath, Defs, G, Path, Text as SvgText } from 'react-native-svg';
 import { FORM0_FONT_FAMILY_BY_WEIGHT } from '../fonts.js';
+import { planSkia } from './plan-skia.js';
 
 // The lengths' face: digits of one width.
 const MONO = Platform.OS === 'ios' ? 'Menlo' : 'monospace';
@@ -123,9 +124,42 @@ export function PlanPicture({ drawing, width, height }) {
 
 const NOTHING = { shapes: [], clips: [], shift: null };
 
-/** The plan as `view` (`phone-plan-view.js`) draws it; its place cuts what goes past it. */
-export function PlanDrawing({ view, width, height }) {
+function AsSvg({ view, width, height }) {
   const [drawing, setDrawing] = useState(NOTHING);
   useEffect(() => view.listenToDrawing(setDrawing), [view]);
   return <PlanPicture drawing={drawing} width={width} height={height} />;
+}
+
+/** Skia's own view: each picture goes to it past React, which would cost as much as drawing it. */
+function WithSkia({ view, width, height }) {
+  const { SkiaPictureView } = planSkia();
+  const shown = useRef(null);
+  // Only ever taller: Android empties the view when its size changes, and the plan would blink.
+  const size = useRef({ width, height });
+  const tallest = size.current.width === width ? Math.max(size.current.height, height) : height;
+  size.current = { width, height: tallest };
+  useEffect(
+    () =>
+      view.listenToDrawing(({ picture }) => {
+        const place = shown.current;
+        if (!picture || !place) return;
+        // A browser's takes it itself; a phone's goes by its number.
+        if (place.setPicture) return void place.setPicture(picture);
+        globalThis.SkiaViewApi.setJsiProperty(place.nativeId, 'picture', picture);
+        globalThis.SkiaViewApi.requestRedraw(place.nativeId);
+      }),
+    [view]
+  );
+  return (
+    <SkiaPictureView
+      ref={shown}
+      pointerEvents="none"
+      style={{ position: 'absolute', left: 0, top: 0, width, height: tallest }}
+    />
+  );
+}
+
+/** The plan as `view` (`phone-plan-view.js`) draws it; its place cuts what goes past it. */
+export function PlanDrawing(props) {
+  return props.view.movesPicture ? <AsSvg {...props} /> : <WithSkia {...props} />;
 }

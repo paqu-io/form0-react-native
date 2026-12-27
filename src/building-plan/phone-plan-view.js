@@ -1,11 +1,12 @@
 /**
- * form0-core's plan view on a phone: it draws into `SvgContext`, and gives each drawing to
- * `listenToDrawing`'s listener (`plan-drawing.jsx`). What it draws and does is core's
- * (`form0-core/building-plan/canvas`).
+ * form0-core's plan view on a phone: it draws with Skia (`skia-context.js`), or as SVG in an app
+ * without it (`svg-context.js`), and gives each drawing to `listenToDrawing`'s listener
+ * (`plan-drawing.jsx`). What it draws and does is core's (`form0-core/building-plan/canvas`).
  *
- * While a finger moves or zooms the view, the picture there is moves with it, which costs a phone
- * nothing, and is drawn again a few times a second and when the finger lifts. Everything else is
- * drawn once a frame: a press or a release changes the plan in several steps.
+ * It draws once a frame: a press or a release changes the plan in several steps. As SVG, which is
+ * slow, the picture there is moves with the fingers instead, and is drawn again a few times a second
+ * and when they lift. A view on a screen hidden under another one draws nothing until it is shown
+ * again (`setShown`).
  */
 import { PlanView } from 'form0-core/building-plan/canvas';
 import { SvgContext } from './svg-context.js';
@@ -25,9 +26,15 @@ export function pictureShift(drawn, view) {
 }
 
 export class PhonePlanView extends PlanView {
-  constructor({ lessMotion = () => false, ...options }) {
+  /**
+   * @param {object} options core's `PlanView`'s, and
+   * @param {() => boolean} [options.lessMotion]
+   * @param {object | null} [options.context] what it draws on, without one as SVG
+   */
+  constructor({ lessMotion = () => false, context = null, ...options }) {
     super(options);
-    this.ctx = new SvgContext();
+    this.ctx = context || new SvgContext();
+    this.movesPicture = !context;
     this.canvas = { width: 0, height: 0 };
     this.asksLessMotion = lessMotion;
     this.showDrawing = null;
@@ -36,6 +43,9 @@ export class PhonePlanView extends PlanView {
     this.drawFrame = null;
     // The viewport of the picture there is, and when it was drawn.
     this.drawnFor = null;
+    // Hidden under another screen, and with something new to draw.
+    this.hidden = false;
+    this.drawsLate = false;
   }
 
   // A finger has no cursor, and React Native sends a touch's moves to where it started.
@@ -74,7 +84,19 @@ export class PhonePlanView extends PlanView {
     super.setSize(width, height, pixelRatio);
   }
 
+  /** Whether its screen is the one on top; shown again, what changed meanwhile is drawn. */
+  setShown(shown) {
+    this.hidden = !shown;
+    if (!shown || !this.drawsLate) return;
+    this.drawsLate = false;
+    this.render();
+  }
+
   render() {
+    if (this.hidden) {
+      this.drawsLate = true;
+      return;
+    }
     // A drag's step draws in its own frame; all else that changes before the next one, together.
     if (this.inFrame) this.draw();
     else
@@ -86,8 +108,9 @@ export class PhonePlanView extends PlanView {
 
   draw() {
     const { drawnFor } = this;
-    // Fingers move the view: nothing on the plan changes.
-    if (this.isPanning && drawnFor && Date.now() - drawnFor.time < PICTURE_MS) {
+    // Fingers move the view, or it glides: nothing on the plan changes.
+    const moves = this.movesPicture && (this.isPanning || this.viewMotion);
+    if (moves && drawnFor && Date.now() - drawnFor.time < PICTURE_MS) {
       this.showDrawing?.({ ...drawnFor.drawing, shift: pictureShift(drawnFor, this) });
       return;
     }
@@ -104,8 +127,9 @@ export class PhonePlanView extends PlanView {
 
   /**
    * Gives each new drawing to `show`, and the one there is at once. `shift`: where the picture has
-   * moved to since it was drawn (`pictureShift`), or null.
-   * @param {(drawing: { shapes: object[], clips: object[], shift: object | null }) => void} show
+   * moved to since it was drawn (`pictureShift`), or null; `picture`: Skia's.
+   * @param {(drawing: { picture: object } | { shapes: object[], clips: object[],
+   *   shift: object | null }) => void} show
    * @returns {() => void} stops
    */
   listenToDrawing(show) {

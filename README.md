@@ -49,6 +49,11 @@ npm install form0-react-native
 Install compatible versions of the package's React Native peer dependencies. In an Expo project,
 use `npx expo install` so Expo selects compatible native versions.
 
+Forms with a building plan draw it with
+[`@shopify/react-native-skia`](https://shopify.github.io/react-native-skia/) (2.6 or newer) when the
+app has it, on Android and iOS. It is optional: without it the plan is drawn as SVG, which is slower
+to zoom and drag.
+
 ## ⚡ Quick example
 
 ```jsx
@@ -184,7 +189,7 @@ Use the managed integration described below for the portable repeatable-event co
 - Node.js 22 or newer
 - React 18 or 19
 - React Native 0.72 or newer
-- Compatible `lucide-react-native`, `react-native-svg`, and optional safe-area dependencies
+- Compatible `lucide-react-native`, `react-native-svg`, and optional safe-area and Skia dependencies
 
 See the
 [React parity tracker](https://github.com/paqu-io/form0-react-native/blob/main/FORM0_REACT_PARITY.md)
