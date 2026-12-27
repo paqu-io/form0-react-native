@@ -16,7 +16,7 @@ import { useSubmissionReview } from './use-submission-review.js';
 import { getValidationPage, VALIDATION_PAGE_SIZE } from './utils/validation-pagination.js';
 import { SubmissionReview, submissionMessages } from './submission-review.jsx';
 import { useContext } from 'react';
-import { BackHandler } from 'react-native';
+import { useBackPress } from './use-back-press.js';
 import { useEventSession, useManagedEventScope } from './use-managed-events.js';
 import { mergeCustomValidation, repeatableChangeMetadata } from './utils/managed-events.js';
 import { buildDiagnosticInstancePath } from './utils/engine-diagnostics.js';
@@ -90,6 +90,7 @@ import {
 import { planFindings } from 'form0-core/building-plan/canvas';
 import {
   NO_PLAN_REFUSALS,
+  nextEntryStep,
   nextPlanRefusals,
   withPlanRefusals,
 } from 'form0-core/building-plan/canvas/internals';
@@ -1638,8 +1639,16 @@ function FormRendererContent({
     setRepeatableStack((prev) => prev.slice(0, -1));
   }, []);
 
+  // A list of the plan's rows marks the one opened last, as on the web.
+  const markRepeatableRow = useCallback((screen, markedId) => {
+    if (!screen.controller?.buildingPlan) return;
+    setRepeatableStack((prev) =>
+      prev.map((one) => (one.screenId === screen.screenId ? { ...one, markedId } : one))
+    );
+  }, []);
+
   const openRepeatableList = useCallback(
-    ({ field, controller, parentPath }) => {
+    ({ field, controller, parentPath, markedId = null }) => {
       const { repeatableKey, repInfo } = resolveRepeatableInfo(
         field,
         controller?.repeatableMetadata
@@ -1655,6 +1664,7 @@ function FormRendererContent({
         repInfo,
         controller,
         parentPath,
+        markedId,
       });
     },
     [pushRepeatableScreen, resolveRepeatableInfo]
@@ -1751,7 +1761,11 @@ function FormRendererContent({
         type: 'edit',
         buildingPlan,
         planRaised,
-        openBuildingPlanRow: (config) => openRepeatableEditor(config),
+        // `overList`: over the list it belongs to, as opened by hand from it.
+        openBuildingPlanRow: (config, { overList = false } = {}) => {
+          if (overList) openRepeatableList({ ...config, markedId: config.instanceId });
+          openRepeatableEditor(config);
+        },
         validationFocus,
         field,
         controller,
@@ -1777,6 +1791,7 @@ function FormRendererContent({
     },
     [
       engineOptions,
+      openRepeatableList,
       pushRepeatableScreen,
       diagnosticGeneration,
       finalSchema,
@@ -3018,8 +3033,10 @@ function FormRendererContent({
           screen.type === 'list' ? (
             <RepeatableListScreen
               screen={screen}
+              isActive={isActive}
               onBack={popRepeatableScreen}
-              onEdit={(instanceId) =>
+              onEdit={(instanceId) => {
+                markRepeatableRow(screen, instanceId);
                 openRepeatableEditor({
                   ...screen,
                   instanceId,
@@ -3030,8 +3047,8 @@ function FormRendererContent({
                     0
                   ),
                   mode: 'edit',
-                })
-              }
+                });
+              }}
               onAdd={() => {
                 const draft = createEmptyRepeatableInstance(screen.repInfo);
                 openRepeatableEditor({
@@ -3769,6 +3786,7 @@ function NavigationSectionNode({ node, level, activeSectionId, onSelectSection, 
 
 function RepeatableListScreen({
   screen,
+  isActive,
   onBack,
   onEdit,
   onAdd,
@@ -3781,6 +3799,8 @@ function RepeatableListScreen({
   const label = screen.field?.label || 'Repeatable Section';
   const description = screen.field?.description || null;
   const addLabel = `+ ${getRepeatableAddLabel(screen.field)}`;
+  // Android's back in a list of the plan's rows, as in their entries.
+  useBackPress(isActive && Boolean(screen.controller?.buildingPlan), onBack);
   const leftAction = {
     id: 'back',
     label: 'Back',
@@ -3887,6 +3907,7 @@ function RepeatableListScreen({
           >
             {instances.map((instance, index) => {
               const title = getEntryTitle(screen.field, instance, index, screen.repeatableKey);
+              const marked = instance.id === screen.markedId;
               return (
                 <View
                   key={instance.id}
@@ -3895,12 +3916,14 @@ function RepeatableListScreen({
                     alignItems: 'center',
                     borderTopWidth: index === 0 ? 0 : 1,
                     borderTopColor: theme.color.border,
+                    ...(marked ? { backgroundColor: theme.color.primarySoft } : null),
                   }}
                 >
                   <Pressable
                     onPress={() => onEdit(instance.id)}
                     accessibilityRole="button"
                     accessibilityLabel={title}
+                    accessibilityState={{ selected: marked }}
                     style={({ pressed }) => ({
                       flex: 1,
                       minHeight: 56,
@@ -4699,30 +4722,24 @@ function RepeatableEditorScreen({
 
   // Android's back in a plan's entry: one step back on the plan first (what is typed, the fields
   // over it, the tool, what is selected), then Cancel. A question's card has its own.
-  const goBack = useRef(null);
-  goBack.current = () => {
+  useBackPress(isActive && Boolean(screen.buildingPlan), () => {
     if (activeDrilldownPath.length > 0 || !planApi.current?.back()) handleCancelRequest();
-    return true;
-  };
-  const takesBack = isActive && Boolean(screen.buildingPlan);
-  useEffect(() => {
-    if (!takesBack) return undefined;
-    const heard = BackHandler.addEventListener?.('hardwareBackPress', () => goBack.current());
-    return () => heard?.remove?.();
-  }, [takesBack]);
+  });
 
   // A row of the plan from its index path, as the list that holds it opens and removes it.
   const planRowAt = (indexPath) => {
     let row = screen.buildingPlan.editor.getRecord();
     const path = indexPath.map((part) => {
-      row = row.repeatable[part.key][part.index];
-      return { key: part.key, id: row.id };
+      row = row?.repeatable?.[part.key]?.[part.index];
+      return { key: part.key, id: row?.id };
     });
+    if (!row) return null;
     const local = path.slice(screen.buildingPlan.path.length);
     const info = local.length && repeatableMetadata.byPreferredKey?.get(local.at(-1).key);
     if (!info) return null;
     return {
       row,
+      path,
       list: {
         field: info.field,
         controller,
@@ -4732,21 +4749,32 @@ function RepeatableEditorScreen({
       },
     };
   };
+  // The next entry towards a row, which opens the rest (`use-way-to-row.js`); answers its path.
   const openPlanRow = (indexPath, { raised = false, fieldName = null } = {}) => {
-    const target = planRowAt(indexPath);
-    if (!target) return;
-    // Opened for a validation issue: the nested row focuses the issue's field.
-    const { focusPath, focusIssue } = screen.buildingPlan;
+    const { path, focusPath, focusIssue } = screen.buildingPlan;
+    const wanted = planRowAt(indexPath);
+    const step = wanted && nextEntryStep(path, wanted.path);
+    if (!step) return null;
+    const nextPath = indexPath.slice(0, step.depth + 1);
+    const target = planRowAt(nextPath);
+    // Opened for a validation issue: the last row focuses the issue's field.
     const forIssue = focusIssue && JSON.stringify(indexPath) === JSON.stringify(focusPath);
-    const validationFocus = fieldName ? { fieldName } : forIssue ? focusIssue : null;
-    screen.openBuildingPlanRow?.({
-      ...target.list,
-      instanceId: target.row.id,
-      mode: 'edit',
-      draft: target.row,
-      planRaised: raised,
-      ...(validationFocus ? { validationFocus } : {}),
-    });
+    const issue = fieldName ? { fieldName } : forIssue ? focusIssue : null;
+    const { nodeKey } = planRow.node;
+    screen.openBuildingPlanRow(
+      {
+        ...target.list,
+        instanceId: target.row.id,
+        mode: 'edit',
+        draft: target.row,
+        ...(step.more
+          ? { buildingPlanFocusPath: indexPath, buildingPlanFocusIssue: issue }
+          : { planRaised: raised, ...(issue ? { validationFocus: issue } : {}) }),
+      },
+      // A floor's and a room's plan stands for their lists; a wall's doors have theirs.
+      { overList: nodeKey !== 'floors' && nodeKey !== 'rooms' }
+    );
+    return nextPath;
   };
   const removePlanRow = (indexPath) => {
     const target = planRowAt(indexPath);

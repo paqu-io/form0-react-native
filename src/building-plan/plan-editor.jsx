@@ -25,6 +25,7 @@ import { useKeyboardLift } from './use-keyboard-lift.js';
 import { useKeyboardTop } from './use-keyboard-top.js';
 import { usePlanQuestion } from './use-plan-question.js';
 import { usePlanView } from './use-plan-view.js';
+import { useLanding, useWayToRow } from './use-way-to-row.js';
 
 /**
  * @param {object} props
@@ -41,8 +42,8 @@ import { usePlanView } from './use-plan-view.js';
  * @param {object[]} props.issues why the entry's own edit was refused
  * @param {boolean} props.refusedInField a field says it too
  * @param {Function} props.onMessageBox asks a question
- * @param {(path: object[], options?: { raised?: boolean, fieldName?: string | null }) => void}
- *   props.onOpenRow `fieldName`: the field to go to in it
+ * @param {(path: object[], options?: { raised?: boolean, fieldName?: string | null }) =>
+ *   object[] | null} props.onOpenRow as `useWayToRow`'s; `fieldName`: the field to go to in it
  * @param {(fieldName: string) => void} props.onFocusField goes to a field of the entry's own
  * @param {(path: object[]) => void} props.onRemoveRow
  * @param {(sheet: object | null) => React.ReactNode} props.renderFields `sheet`: what the list of
@@ -58,6 +59,7 @@ export function PlanEditor(props) {
   // The rows whose plan is edited; the others' is only looked at.
   const edits = nodeKey === 'floors' || nodeKey === 'rooms';
   const { floorId, roomId } = row;
+  const { seen, openRow, landing } = useWayToRow({ context, active, onOpenRow });
   const plan = usePlanView({
     context,
     scope: roomId ? { floorId, roomId } : { floorId },
@@ -65,7 +67,8 @@ export function PlanEditor(props) {
     readOnly: readOnly || !edits,
     picks: edits,
     active,
-    onFocusRow: onOpenRow,
+    waits: !seen,
+    onFocusRow: (path) => openRow(path),
     onMessageBox,
   });
   const { view, panel, selection, floors, messages, status, lengthField, lessMotion } = plan;
@@ -74,7 +77,7 @@ export function PlanEditor(props) {
   const ofElement = Boolean(panel) && !panel.actions.some(({ id }) => id === 'select');
   const openDetails =
     ofElement && panel.actions.some(({ id }) => id === 'details')
-      ? () => selection?.path && onOpenRow(selection.path, { raised: true })
+      ? () => selection?.path && openRow(selection.path, { raised: true })
       : null;
 
   const keyboardTop = useKeyboardTop();
@@ -125,12 +128,9 @@ export function PlanEditor(props) {
   useEffect(() => {
     if (!sheet.there) onLowered();
   }, [sheet.there]);
-  // Opened for a problem further down: its own row opens over this one.
-  useEffect(() => {
-    if (context.focusPath?.length > context.path.length) onOpenRow(context.focusPath);
-  }, []);
+  useLanding({ landing, view, edits, sheet });
 
-  const found = useEditorIssues({ plan, context, roomId, sheet, onOpenRow, onFocusField });
+  const found = useEditorIssues({ plan, context, roomId, sheet, openRow, onFocusField });
 
   useImperativeHandle(
     api,
@@ -159,13 +159,13 @@ export function PlanEditor(props) {
     if (view.runAction(id)) return;
     if (id === 'details' && !ofElement) sheet.raise();
     else if (id === 'details') openDetails?.();
-    else if (id === 'open' && selection?.path) onOpenRow(selection.path);
+    else if (id === 'open' && selection?.path) openRow(selection.path);
     else if (id === 'remove' && selection?.path) onRemoveRow(selection.path);
   };
 
   const { cornerOf } = spot;
   const fingers = useMemo(() => (view ? planFingers(view, cornerOf) : null), [view, cornerOf]);
-  const filled = !edits || sheet.filled;
+  const filled = seen && (!edits || sheet.filled);
   const list = edits ? sheet.list : null;
   const fields = useMemo(
     () => (filled ? renderFields(list) : null),

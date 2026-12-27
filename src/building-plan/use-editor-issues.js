@@ -9,10 +9,10 @@ import { usePlanIssues } from './use-plan-issues.js';
  * @param {object} options.context the entry's
  * @param {string | null} options.roomId
  * @param {object} options.sheet the fields' (`use-raised-sheet.js`)
- * @param {Function} options.onOpenRow
+ * @param {Function} options.openRow `use-way-to-row.js`'s
  * @param {(fieldName: string) => void} options.onFocusField
  */
-export function useEditorIssues({ plan, context, roomId, sheet, onOpenRow, onFocusField }) {
+export function useEditorIssues({ plan, context, roomId, sheet, openRow, onFocusField }) {
   const { editor, path } = context;
   const items = usePlanIssues({
     plan,
@@ -37,7 +37,7 @@ export function useEditorIssues({ plan, context, roomId, sheet, onOpenRow, onFoc
   const isOwn = ({ indexPath }) => indexPath.length <= path.length;
   const openItem = (item) => {
     const { indexPath, fieldName } = item;
-    if (!isOwn(item)) onOpenRow(indexPath, { raised: true, fieldName });
+    if (!isOwn(item)) openRow(indexPath, { raised: true, fieldName });
     else if (fieldName) onFocusField(fieldName);
     else sheet.raise();
   };

@@ -55,6 +55,7 @@ const fieldAnywhere = (field) => field && { ...field, x: 0, y: 0 };
  * @param {boolean} [options.readOnly] nothing is edited
  * @param {boolean} [options.picks] a tap selects even then
  * @param {boolean} [options.active] its screen is the one on top
+ * @param {boolean} [options.waits] it isn't seen yet, so it isn't made yet
  * @param {(indexPath: object[]) => void} [options.onFocusRow] opens a row
  * @param {Function} [options.onMessageBox] asks a question
  * @returns {{ view: PhonePlanView | null, controller: object | null, lessMotion: () => boolean } &
@@ -62,7 +63,7 @@ const fieldAnywhere = (field) => field && { ...field, x: 0, y: 0 };
  */
 export function usePlanView(options) {
   const { context = null, scope = null, element = null } = options;
-  const { readOnly = false, picks = false, active = true } = options;
+  const { readOnly = false, picks = false, active = true, waits = false } = options;
   const meta = context?.meta || options.meta;
   const presentation = useBuildingPlanPresentation();
   const { theme } = useTheme();
@@ -74,7 +75,7 @@ export function usePlanView(options) {
   const [told, setTold] = useState(NOTHING);
 
   useEffect(() => {
-    if (!meta) return undefined;
+    if (!meta || waits) return undefined;
     let view = null;
     let early = null;
     const controller = new BuildingPlanCanvasController({
@@ -150,7 +151,7 @@ export function usePlanView(options) {
       setPlan(null);
       setTold(NOTHING);
     };
-  }, [meta, context?.editor]);
+  }, [meta, context?.editor, waits]);
 
   const rows = options.record?.repeatable;
   const shownRows = useRef(rows);
