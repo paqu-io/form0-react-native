@@ -8,9 +8,23 @@ const KEYBOARD_CLOSE_FALLBACK_MS = 400;
 
 const keyboardShown = () => typeof Keyboard.isVisible === 'function' && Keyboard.isVisible();
 
+const listeners = new Set();
+
+/**
+ * Tells as typing is ended here. Android tells of a keyboard only once it has gone: what stands on
+ * it, or made room for it, then leaves after it instead of with it.
+ * @param {() => void} listener
+ * @returns {() => void} stops listening
+ */
+export function onEndTyping(listener) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
 /** Ends typing: the focused text field, if any, loses its focus and the keyboard closes. */
 export function endTyping() {
   Keyboard.dismiss();
+  listeners.forEach((listener) => listener());
 }
 
 /**
@@ -36,5 +50,5 @@ export function afterKeyboardCloses(open) {
   };
   subscription = Keyboard.addListener('keyboardDidHide', finish);
   timer = setTimeout(finish, KEYBOARD_CLOSE_FALLBACK_MS);
-  Keyboard.dismiss();
+  endTyping();
 }

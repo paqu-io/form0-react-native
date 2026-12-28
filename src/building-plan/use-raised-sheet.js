@@ -4,6 +4,9 @@
  * right after it, so that a finger that pulls it up doesn't wait for them; or they stay, where the
  * entry is its fields first (`keeps`), to be found again where they were left.
  *
+ * While a field is typed in, it stands higher: over the strip too. It has the same size everywhere,
+ * and only moves (`sheet-list.jsx`).
+ *
  * It goes up and down on the screen's own thread, whatever its fields are doing. Pulled down, it is
  * moved by a second value from here, as the form's other sheets (`use-sheet-drag.js`).
  */
@@ -16,23 +19,29 @@ import { pulledDown, pulledTo, pulledUp, staysRaised } from './sheet-pull.js';
 const MOVE_MS = 240;
 const BACK_MS = 180;
 const EASE = Easing.out(Easing.cubic);
+// A finger that pulls it this far down puts the keyboard away.
+const ENDS_TYPING = 8;
 
 /**
  * @param {object} options
  * @param {number} options.travel the sheet's way from down to up, in points
+ * @param {number} options.strip what it leaves of the plan while up, and takes for a field
  * @param {boolean} options.startsRaised
  * @param {boolean} [options.keeps] down, its fields are still there, out of sight
  * @param {boolean} options.setAside down for now: a question is asked on the plan
  * @param {() => boolean} options.lessMotion
  * @param {(() => void) | null} options.onPull what pulling the panel up does instead, if anything
- * @param {boolean} options.typing the keyboard is up: a drag of the fields puts it away first
+ * @param {boolean} options.typing the keyboard is up for a field, or about to be: a drag of the
+ *   fields puts it away first
  */
 export function useRaisedSheet(options) {
-  const { travel, startsRaised, setAside, lessMotion } = options;
+  const { travel, strip, startsRaised, setAside, lessMotion, typing } = options;
   const [raised, setRaised] = useState(startsRaised);
   const [there, setThere] = useState(startsRaised);
   const [filled, setFilled] = useState(startsRaised);
   const position = useRef(new Animated.Value(startsRaised ? 1 : 0)).current;
+  // Up, the strip's part of its way: 1 while a field is typed in.
+  const rise = useRef(new Animated.Value(0)).current;
   // How far under its place a finger has pulled it, in points.
   const drag = useRef(new Animated.Value(0)).current;
   const host = useRef(null);
@@ -44,6 +53,10 @@ export function useRaisedSheet(options) {
   const wanted = useRef(startsRaised);
   const at = useRef(goal);
   const settled = useRef(true);
+  // The same for the strip's part. A finger that holds the sheet has it wait.
+  const risen = useRef(0);
+  const rising = useRef(null);
+  const held = useRef(false);
 
   // What waited for the fields: one of them brought into view, a section scrolled to.
   const serve = useCallback(() => {
@@ -57,7 +70,11 @@ export function useRaisedSheet(options) {
       settled.current = false;
       const arrived = () => {
         settled.current = true;
-        if (to === 0 && !wanted.current && !host.current.keeps) setThere(false);
+        if (to === 0 && !wanted.current && !host.current.keeps) {
+          // Taken away with the strip's part still on its way: that stops where it is.
+          if (!risen.current) rise.setValue(0);
+          setThere(false);
+        }
         serve();
       };
       position.stopAnimation();
@@ -74,12 +91,37 @@ export function useRaisedSheet(options) {
         useNativeDriver: true,
       }).start(({ finished } = {}) => finished !== false && arrived());
     },
-    [position, drag, lessMotion, serve]
+    [position, rise, drag, lessMotion, serve]
+  );
+
+  const riseTo = useCallback(
+    (to) => {
+      if (risen.current === to) return;
+      risen.current = to;
+      if (lessMotion()) {
+        rising.current = null;
+        rise.setValue(to);
+        return;
+      }
+      const way = { toValue: to, duration: MOVE_MS, easing: EASE, useNativeDriver: true };
+      const move = Animated.timing(rise, way);
+      rising.current = move;
+      // Over however it ends, unless another one took its place.
+      move.start(() => {
+        if (rising.current === move) rising.current = null;
+      });
+    },
+    [rise, lessMotion]
   );
 
   useEffect(() => {
     if (at.current !== goal) moveTo(goal);
   }, [goal, moveTo]);
+
+  const high = typing && goal === 1 ? 1 : 0;
+  useEffect(() => {
+    if (!held.current) riseTo(high);
+  }, [high, riseTo]);
 
   useEffect(() => {
     if (there) startTransition(() => setFilled(true));
@@ -111,17 +153,22 @@ export function useRaisedSheet(options) {
   const lower = useCallback(() => want(false), [want]);
   /** Whether it is where it is to be: also before it has set out, right after it was asked to. */
   const isStill = useCallback(
-    () => settled.current && at.current === (wanted.current && !host.current.setAside ? 1 : 0),
+    () =>
+      settled.current &&
+      !rising.current &&
+      at.current === (wanted.current && !host.current.setAside ? 1 : 0),
     []
   );
 
   // The fields' list: whether it is at its top, where a drag down pulls the sheet instead. On iOS
-  // the system scrolls whatever is asked here, and the list tells when it was let go.
+  // the system scrolls whatever is asked here, and the list tells when it was let go. And whether a
+  // finger holds it where it stands for a field, all of it in sight.
   const atTop = useRef(true);
   const list = useMemo(
     () => ({
       atTop,
       onPulledDown: () => !host.current.typing && want(false),
+      isHeldHigh: () => held.current && risen.current === 1,
     }),
     [want]
   );
@@ -131,6 +178,13 @@ export function useRaisedSheet(options) {
     let instead = false;
     // Up, it is pulled down from its place; down or on its way, it goes where the finger is.
     let isUp = false;
+    let endedTyping = false;
+    // Up, its way down starts higher while a field is typed in.
+    const above = () => host.current.strip * risen.current;
+    const letGo = () => {
+      held.current = false;
+      riseTo(host.current.typing && !endedTyping && wanted.current ? 1 : 0);
+    };
     const goBack = () => {
       if (!isUp) return moveTo(from > 0.5 ? 1 : 0);
       const back = () => {
@@ -150,9 +204,11 @@ export function useRaisedSheet(options) {
         return;
       }
       const { travel: whole } = host.current;
-      const now = isUp ? 1 - pulledDown({ dy, travel: whole }) / (whole || 1) : at.current;
+      const under = isUp ? pulledDown({ dy, travel: whole + above() }) - above() : 0;
+      const now = isUp ? 1 - Math.max(0, under) / (whole || 1) : at.current;
       const up = staysRaised({ from, raised: now, vy });
       want(up);
+      letGo();
       if (up && isUp) goBack();
       else moveTo(up ? 1 : 0);
     };
@@ -170,19 +226,30 @@ export function useRaisedSheet(options) {
         from = at.current;
         isUp = wanted.current && from === 1 && settled.current;
         settled.current = false;
+        held.current = true;
+        endedTyping = false;
         if (!isUp) position.stopAnimation();
         setThere(true);
       },
       onPanResponderMove: (_event, { dy }) => {
         if (instead) return;
         const { travel: whole } = host.current;
-        if (isUp) return drag.setValue(pulledDown({ dy, travel: whole }));
+        // The keyboard goes as the sheet sets out, not after it.
+        if (host.current.typing && !endedTyping && dy > ENDS_TYPING) {
+          endedTyping = true;
+          endTyping();
+        }
+        if (isUp) return drag.setValue(pulledDown({ dy, travel: whole + above() }));
         at.current = pulledTo({ from, dy, travel: whole });
         position.setValue(at.current);
       },
       onPanResponderRelease: release,
       // Taken away by the system: not let go by the user.
-      onPanResponderTerminate: () => !instead && goBack(),
+      onPanResponderTerminate: () => {
+        if (instead) return;
+        letGo();
+        goBack();
+      },
     };
     const when = (asks, more) =>
       PanResponder.create({
@@ -197,7 +264,7 @@ export function useRaisedSheet(options) {
       pull: when(isPull),
       listPull: when(pullsList),
     };
-  }, [moveTo, position, drag, lessMotion, serve, want]);
+  }, [moveTo, riseTo, position, drag, lessMotion, serve, want]);
 
   const style = useMemo(
     () => ({
@@ -207,10 +274,16 @@ export function useRaisedSheet(options) {
         outputRange: [0, 1, 1],
       }),
       transform: [
-        { translateY: position.interpolate({ inputRange: [0, 1], outputRange: [travel, 0] }) },
+        {
+          translateY: position.interpolate({
+            inputRange: [0, 1],
+            outputRange: [strip + travel, strip],
+          }),
+        },
+        { translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [0, -strip] }) },
       ],
     }),
-    [position, travel]
+    [position, rise, travel, strip]
   );
 
   const dragStyle = useMemo(() => ({ transform: [{ translateY: drag }] }), [drag]);

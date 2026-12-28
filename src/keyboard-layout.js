@@ -6,19 +6,23 @@
 /**
  * The keyboard's top edge in window coordinates (those of `measureInWindow`).
  *
- * Android reports `screenY` from the top of the screen, but the window can start below the
- * status bar, so the two do not line up (a Pixel-sized phone: screenY 549, while the keyboard
- * starts at 503 in the window, 46 lower being the status bar). Its `height` is reliable and the
- * keyboard ends at the window's bottom, so the top is the window height minus that height. iOS
- * reports `screenY` in the window's coordinates, which is used as is.
- * @param {{platform: string, end: {height?: number, screenY?: number}, windowHeight: number}} params
+ * Android reports `screenY` from the top of the screen, and a `height` without the phone's own bar
+ * at the bottom. Where the window keeps clear of the phone's bars the two do not line up (a
+ * Pixel-sized phone: screenY 549, while the keyboard starts at 503 in the window, 46 lower being
+ * the status bar): the keyboard then ends at the window's bottom, so its top is the window height
+ * minus its height. Where the window is the whole screen (edge to edge, as from Android 16),
+ * `screenY` is in its coordinates, and the height is short by the phone's bar. iOS reports
+ * `screenY` in the window's coordinates, which is used as is.
+ * @param {{platform: string, end: {height?: number, screenY?: number}, windowHeight: number,
+ *   screenHeight?: number}} params
  * @returns {number} Infinity when no keyboard is shown
  */
-export function keyboardTopInWindow({ platform, end = {}, windowHeight }) {
+export function keyboardTopInWindow({ platform, end = {}, windowHeight, screenHeight }) {
   const height = Number(end.height);
   if (!(height > 0)) return Infinity;
-  if (platform === 'android') return windowHeight - height;
-  return Number.isFinite(end.screenY) && end.screenY > 0 ? end.screenY : windowHeight - height;
+  const told = Number.isFinite(end.screenY) && end.screenY > 0;
+  const keepsClear = platform === 'android' && !(Math.abs(screenHeight - windowHeight) < 1);
+  return told && !keepsClear ? end.screenY : windowHeight - height;
 }
 
 /**

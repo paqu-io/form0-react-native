@@ -109,6 +109,7 @@ import { PlanEditor } from './building-plan/plan-editor.jsx';
 import { PlanFindingsProvider } from './building-plan/plan-findings-context.jsx';
 import { PlanLayersProvider } from './building-plan/plan-layers.jsx';
 import { PlanStill } from './building-plan/plan-still.jsx';
+import { SheetList } from './building-plan/sheet-list.jsx';
 import { usePlanEvaluator } from './building-plan/use-plan-evaluator.js';
 import {
   NewerPlanPanel,
@@ -4867,19 +4868,27 @@ function RepeatableEditorScreen({
   });
 
   // `sheet`: the plan's, whose handle stands over them.
-  const renderFields = (sheet = null) => (
-    <KeyboardFormScrollView
-      keyboard={editorScroll}
-      sheet={sheet}
-      contentContainerStyle={{ padding: 16, ...(sheet ? { paddingTop: 4 } : null) }}
-      style={{ backgroundColor: theme.color.background }}
-      scrollEnabled={!planQuestion}
-    >
+  const renderFields = (sheet = null) => {
+    const list = {
+      keyboard: editorScroll,
+      style: { backgroundColor: theme.color.background },
+      scrollEnabled: !planQuestion,
+    };
+    const fields = (
       <View style={{ flexGrow: 1 }}>
         {activeSectionBody || renderElements(screen.repInfo?.field?.elements || [], renderOptions)}
       </View>
-    </KeyboardFormScrollView>
-  );
+    );
+    return sheet ? (
+      <SheetList {...list} sheet={sheet} contentContainerStyle={{ paddingTop: 4 }}>
+        {fields}
+      </SheetList>
+    ) : (
+      <KeyboardFormScrollView {...list} contentContainerStyle={{ padding: 16 }}>
+        {fields}
+      </KeyboardFormScrollView>
+    );
+  };
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.color.background }}>
@@ -4898,6 +4907,7 @@ function RepeatableEditorScreen({
         {screen.buildingPlan ? (
           <PlanEditor
             api={planApi}
+            keyboard={editorScroll}
             context={screen.buildingPlan}
             row={planRow}
             readOnly={readOnly}

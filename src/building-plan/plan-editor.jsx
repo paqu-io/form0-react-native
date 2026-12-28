@@ -28,7 +28,7 @@ import { coveredBy } from './sheet-pull.js';
 import { useEditorIssues } from './use-editor-issues.js';
 import { useEditorLayout } from './use-editor-layout.js';
 import { useKeyboardLift } from './use-keyboard-lift.js';
-import { useKeyboardTop } from './use-keyboard-top.js';
+import { useKeyboardTop, useTypingInFields } from './use-keyboard-top.js';
 import { usePlanFrame } from './use-plan-frame.js';
 import { usePlanQuestion } from './use-plan-question.js';
 import { usePlanView } from './use-plan-view.js';
@@ -57,13 +57,15 @@ import { whenStill } from './when-still.js';
  * @param {(fieldName: string) => void} props.onFocusField goes to a field of the entry's own
  * @param {(path: object[]) => void} props.onRemoveRow
  * @param {(sheet: object | null) => React.ReactNode} props.renderFields `sheet`: what the list of
- *   the fields tells the sheet it is on (`use-raised-sheet.js`)
+ *   the fields tells the sheet it is on, and asks of it (`sheet-list.jsx`)
+ * @param {object} props.keyboard the fields' `useKeyboardAwareScroll`
  * @param {() => void} props.onLowered the fields are out of sight again
  */
 export function PlanEditor(props) {
   const { api, context, row, readOnly, active, startsRaised } = props;
   const { question, questionTop, issues, refusedInField } = props;
-  const { onMessageBox, onOpenRow, onFocusField, onRemoveRow, renderFields, onLowered } = props;
+  const { onMessageBox, onOpenRow, onFocusField, onRemoveRow, onLowered } = props;
+  const { renderFields, keyboard } = props;
   const { theme } = useTheme();
   const { nodeKey } = row.node;
   // The rows whose plan is edited; the others' is only looked at.
@@ -99,9 +101,9 @@ export function PlanEditor(props) {
   const keyboardTop = useKeyboardTop();
   const keyboardShown = Number.isFinite(keyboardTop);
   // In a field, not in a length's: the fields then need the strip's room.
-  const inFields = keyboardShown && !typing;
+  const inFields = useTypingInFields(keyboard) && !typing;
   const under = edits ? PANEL_HEIGHT : BAR_HEIGHT;
-  const { sheet, strip, planHeight, inset, spot } = useEditorLayout({
+  const { sheet, list, strip, planHeight, inset, spot } = useEditorLayout({
     under,
     typing,
     inFields,
@@ -185,7 +187,6 @@ export function PlanEditor(props) {
 
   const fingers = useMemo(() => (view ? planFingers(view, cornerOf) : null), [view, cornerOf]);
   const filled = seen && sheet.filled;
-  const { list } = sheet;
   const fields = useMemo(
     () => (filled ? renderFields(list) : null),
     [filled, renderFields, list]
@@ -270,7 +271,8 @@ export function PlanEditor(props) {
         sheet={sheet}
         raised={raised}
         strip={strip}
-        typing={inFields}
+        height={place?.height || 0}
+        {...{ keyboard, lessMotion }}
         over={
           edits ? null : (
             <PlanTop {...{ view, front, view3d, note }} show={null} saysViewOnly={!refusal} />

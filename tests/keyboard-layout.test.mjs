@@ -89,6 +89,16 @@ test('the keyboard top on Android comes from its height, not from screenY', () =
   assert.equal(keyboardOverlap({ y: 63.24, height: 664.38 }, top), 224);
 });
 
+test('the keyboard top on Android where the window is the whole screen is its screenY', () => {
+  // The same phone edge to edge: the window's height has the bars in it, the keyboard's hasn't, so
+  // the window height minus it is 24 too low, behind the keyboard's top.
+  const end = { height: 340.95, screenY: 549.33 };
+  const edgeToEdge = { platform: 'android', end, windowHeight: 914.29, screenHeight: 914.29 };
+  assert.equal(Math.round(keyboardTopInWindow(edgeToEdge)), 549);
+  const clearOfBars = { platform: 'android', end, windowHeight: 844.19, screenHeight: 914.29 };
+  assert.equal(Math.round(keyboardTopInWindow(clearOfBars)), 503);
+});
+
 test('the keyboard top on iOS is its screenY, and a hidden keyboard has none', () => {
   assert.equal(
     keyboardTopInWindow({ platform: 'ios', end: { height: 336, screenY: 508 }, windowHeight: 844 }),

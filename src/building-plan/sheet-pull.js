@@ -50,3 +50,10 @@ export function coveredBy({ place, planHeight, strip, typingTop, fieldsUp, sheet
   const underSheet = sheetHeight - (place.height - planHeight);
   return Math.max(0, underSheet, fieldsUp ? planHeight - strip : 0);
 }
+
+/**
+ * How far a list of fields scrolls.
+ * @param {{ fields: number, height: number, padding: number }} list the height of its fields, its
+ *   own, and the room after the last field
+ */
+export const listEnd = ({ fields, height, padding }) => Math.max(0, fields + padding - height);

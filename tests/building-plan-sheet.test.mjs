@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   coveredBy,
+  listEnd,
   pulledTo,
   pulledUp,
   staysRaised,
@@ -45,4 +46,10 @@ test("the plan is covered by what is over it, Show's sheet and the issues' above
   assert.equal(over({ sheetHeight: 250, fieldsUp: true }), 340, 'over the fields');
   assert.equal(over({ typingTop: 380 }), 160);
   assert.equal(coveredBy({ place: null }), 0);
+});
+
+test('a list of fields scrolls to its last field and the room after it', () => {
+  assert.equal(listEnd({ fields: 1500, height: 780, padding: 32 }), 752);
+  assert.equal(listEnd({ fields: 1500, height: 780, padding: 32 + 220 }), 972, 'part of it unseen');
+  assert.equal(listEnd({ fields: 300, height: 780, padding: 32 }), 0, 'all of it in sight');
 });

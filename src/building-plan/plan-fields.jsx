@@ -6,7 +6,9 @@ import React from 'react';
 import { Animated, Pressable, View } from 'react-native';
 import { planText } from 'form0-core/building-plan/canvas';
 import { useTheme } from '../theme-context.jsx';
+import { FieldsKeyboardBar } from './fields-keyboard-bar.jsx';
 import { SheetHandle, sheetSurface } from './plan-panel.jsx';
+import { UnderScreen } from './sheet-list.jsx';
 
 const ACROSS = { position: 'absolute', left: 0, right: 0 };
 
@@ -15,11 +17,15 @@ const ACROSS = { position: 'absolute', left: 0, right: 0 };
  * @param {object} props.sheet `useRaisedSheet`'s
  * @param {boolean} props.raised it is up, and no plan question has the plan
  * @param {number} props.strip the strip's height
- * @param {boolean} props.typing in a field: the fields take the strip's room too
+ * @param {number} props.height the plan's part of the screen, and the sheet's height: up, it ends
+ *   under the screen by the strip, which it takes too while a field is typed in
+ * @param {object} props.keyboard the fields' `useKeyboardAwareScroll`
+ * @param {() => boolean} props.lessMotion
  * @param {React.ReactNode} props.over what lies over the strip
  * @param {React.ReactNode} props.children the fields
  */
-export function PlanFields({ sheet, raised, strip, typing, over = null, children }) {
+export function PlanFields(props) {
+  const { sheet, raised, strip, height, keyboard, lessMotion, over = null, children } = props;
   const { theme } = useTheme();
   return (
     <>
@@ -40,16 +46,21 @@ export function PlanFields({ sheet, raised, strip, typing, over = null, children
           pointerEvents={raised ? 'box-none' : 'none'}
           accessibilityElementsHidden={!raised}
           importantForAccessibility={raised ? 'auto' : 'no-hide-descendants'}
-          style={[ACROSS, { top: typing ? 0 : strip, bottom: 0 }, sheet.style]}
+          style={[ACROSS, { top: 0, height }, sheet.style]}
         >
           <Animated.View
             {...sheet.listPull}
             style={[sheetSurface(theme), { top: 0, bottom: 0 }, sheet.dragStyle]}
           >
             <SheetHandle pull={sheet.handlePull} onLower={sheet.lower} />
-            <View style={{ flex: 1, overflow: 'hidden' }}>{children}</View>
+            <View style={{ flex: 1, overflow: 'hidden' }}>
+              <UnderScreen.Provider value={strip}>{children}</UnderScreen.Provider>
+            </View>
           </Animated.View>
         </Animated.View>
+      ) : null}
+      {sheet.there && height > 0 ? (
+        <FieldsKeyboardBar {...{ keyboard, height, lessMotion }} />
       ) : null}
     </>
   );
