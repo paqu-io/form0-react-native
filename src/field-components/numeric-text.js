@@ -19,22 +19,29 @@ export function numberText(value, locale) {
 /**
  * What a key press in the field does.
  * @param {string} text the field's whole text now
- * @param {{ value: number | null | undefined, integer: boolean }} field its value before
- * @returns {{ refused: true } | { draft: { text: string, value: unknown, waits: boolean },
- *   number: number | null, changed: boolean }} `draft`: the text to keep showing (`keepsDraft`)
+ * @param {{ value: number | null | undefined, integer: boolean, draft?: object | null }} field its
+ *   value before, and the text it kept showing
+ * @returns {{ refused: true } | { draft: { text: string, value: unknown, sent: (number | null)[] },
+ *   number: number | null, changed: boolean }} `draft`: the text to keep showing (`keepsDraft`),
+ *   `sent`: the numbers the form was told and hasn't answered yet
  */
-export function typeNumber(text, { value, integer }) {
+export function typeNumber(text, { value, integer, draft = null }) {
   const number = typedNumber(text);
   if (number === undefined || (integer && /[.,]/.test(text))) return { refused: true };
-  const changed = number !== (value ?? null);
-  return { draft: { text, value, waits: changed }, number, changed };
+  const sent = draft?.sent ?? [];
+  const changed = number !== (sent.length ? sent[sent.length - 1] : (value ?? null));
+  return { draft: { text, value, sent: changed ? [...sent, number] : sent }, number, changed };
 }
 
 /**
- * The typed text once the field's value may have changed: kept for the value it gave (rounded or
- * not), given up for one that came from elsewhere, a reset or an event's.
+ * The typed text once the field's value may have changed: kept for the values it gave (rounded or
+ * not; keys can be faster than the form, which then answers one after the other), given up for one
+ * that came from elsewhere, a reset or an event's.
  */
 export function keepsDraft(draft, value) {
-  if (!draft || Object.is(draft.value, value)) return draft;
-  return draft.waits ? { ...draft, value, waits: false } : null;
+  if (!draft || Object.is(draft.value ?? null, value ?? null)) return draft;
+  const { sent } = draft;
+  if (!sent.length) return null;
+  const answered = sent.indexOf(value ?? null);
+  return { ...draft, value, sent: sent.slice(answered < 0 ? 1 : answered + 1) };
 }

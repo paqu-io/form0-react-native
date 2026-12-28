@@ -14,7 +14,7 @@ export function NumericFieldComponent({ field, value, onChange, onKeyDown, input
 
   const handleChange = (text) => {
     if (typeof onChange !== 'function') return;
-    const press = typeNumber(text, { value, integer: field?.format === 'integer' });
+    const press = typeNumber(text, { value, integer: field?.format === 'integer', draft });
     if (press.refused) return;
     setTyped(press.draft);
     if (press.changed) onChange(press.number);
