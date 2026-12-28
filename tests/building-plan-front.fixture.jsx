@@ -86,9 +86,15 @@ export function runBuildingPlanFrontTests(FormRenderer) {
     fireEvent.click(last('Next wall'));
     await line('W2, 2 of 4');
     fireEvent.click(last('Details'));
-    // Its fields, the switch in the strip of the plan over them.
-    await waitFor(() => expect(viewOnly()).toHaveLength(1));
+    // Its fields, the switch in the strip of the plan over them; under them the whole plan's bar.
+    await waitFor(() => expect(viewOnly()).toHaveLength(2));
     expect(screen.getAllByLabelText('Front', { exact: true })).toHaveLength(2);
+    // Lowered: its own wall only, whole, with "Show" and the wall line where a room has them.
+    fireEvent.click(last('Back to the plan'));
+    await waitFor(() => expect(viewOnly()).toHaveLength(1));
+    expect(await line('W2, 1 of 1')).toBeTruthy();
+    fireEvent.click(last('Details'));
+    await waitFor(() => expect(viewOnly()).toHaveLength(2));
     fireEvent.click(screen.getAllByText('Cancel', { exact: true }).at(-1));
     await waitFor(() => expect(viewOnly()).toHaveLength(0));
     expect(await line('W2, 2 of 4')).toBeTruthy();

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useMemo, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { DEFAULT_PLAN_LAYERS } from 'form0-core/building-plan/canvas';
 
 const PlanLayersContext = createContext({ layers: DEFAULT_PLAN_LAYERS, setLayer() {} });
@@ -21,3 +21,14 @@ export function PlanLayersProvider({ children }) {
 }
 
 export const usePlanLayers = () => useContext(PlanLayersContext);
+
+/**
+ * What "Show" says, on a plan's view. `lengths` false: none of them, on a plan too small for them.
+ */
+export function useShownLayers(view, lengths = true) {
+  const { layers } = usePlanLayers();
+  useEffect(
+    () => void view?.setLayers({ ...layers, lengths: lengths && layers.lengths }),
+    [view, layers, lengths]
+  );
+}

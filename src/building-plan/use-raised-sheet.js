@@ -1,7 +1,8 @@
 /**
  * The sheet with an entry's fields, over its plan: down, where only the panel shows, or up to the
  * strip of the plan left in sight. It is there only while up or on its way, and its fields come
- * right after it, so that a finger that pulls it up doesn't wait for them.
+ * right after it, so that a finger that pulls it up doesn't wait for them; or they stay, where the
+ * entry is its fields first (`keeps`), to be found again where they were left.
  *
  * It goes up and down on the screen's own thread, whatever its fields are doing. Pulled down, it is
  * moved by a second value from here, as the form's other sheets (`use-sheet-drag.js`).
@@ -20,6 +21,7 @@ const EASE = Easing.out(Easing.cubic);
  * @param {object} options
  * @param {number} options.travel the sheet's way from down to up, in points
  * @param {boolean} options.startsRaised
+ * @param {boolean} [options.keeps] down, its fields are still there, out of sight
  * @param {boolean} options.setAside down for now: a question is asked on the plan
  * @param {() => boolean} options.lessMotion
  * @param {(() => void) | null} options.onPull what pulling the panel up does instead, if anything
@@ -55,7 +57,7 @@ export function useRaisedSheet(options) {
       settled.current = false;
       const arrived = () => {
         settled.current = true;
-        if (to === 0 && !wanted.current) setThere(false);
+        if (to === 0 && !wanted.current && !host.current.keeps) setThere(false);
         serve();
       };
       position.stopAnimation();

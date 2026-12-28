@@ -8,7 +8,6 @@ import { BuildingPlanCanvasController, settleBuildingPlanQuestions } from 'form0
 import { opensOnFront } from 'form0-core/building-plan/canvas/internals';
 import { useTheme } from '../theme-context.jsx';
 import { PhonePlanView } from './phone-plan-view.js';
-import { usePlanLayers } from './plan-layers.jsx';
 import { skiaContext } from './plan-skia.js';
 import { planThemeOf } from './plan-theme.js';
 import { useBuildingPlanPresentation } from './presentation.jsx';
@@ -71,7 +70,6 @@ export function usePlanView(options) {
   const meta = context?.meta || options.meta;
   const presentation = useBuildingPlanPresentation();
   const { theme } = useTheme();
-  const { layers } = usePlanLayers();
   const lessMotion = useLessMotion();
   const host = useRef(null);
   host.current = { ...options, readOnly, active, presentation, theme };
@@ -170,12 +168,6 @@ export function usePlanView(options) {
     if (active && plan.behind) plan.sync();
     plan.view.setShown(active);
   }, [plan, active]);
-  // What "Show" says; the strip over an element's fields is small: where it is, not its lengths.
-  const whole = !element;
-  useEffect(
-    () => void plan?.view.setLayers({ ...layers, lengths: whole && layers.lengths }),
-    [plan, layers, whole]
-  );
   useEffect(() => void plan?.view.setPresentation(presentation), [plan, presentation]);
   useEffect(() => void plan?.view.setTheme(planThemeOf(theme)), [plan, theme]);
   useEffect(

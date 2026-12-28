@@ -1,0 +1,56 @@
+/**
+ * An entry's fields over its plan, on the sheet of `use-raised-sheet.js`, and the strip of the plan
+ * left in sight above them: a tap on it, or a pull, lowers them.
+ */
+import React from 'react';
+import { Animated, Pressable, View } from 'react-native';
+import { planText } from 'form0-core/building-plan/canvas';
+import { useTheme } from '../theme-context.jsx';
+import { SheetHandle, sheetSurface } from './plan-panel.jsx';
+
+const ACROSS = { position: 'absolute', left: 0, right: 0 };
+
+/**
+ * @param {object} props
+ * @param {object} props.sheet `useRaisedSheet`'s
+ * @param {boolean} props.raised it is up, and no plan question has the plan
+ * @param {number} props.strip the strip's height
+ * @param {boolean} props.typing in a field: the fields take the strip's room too
+ * @param {React.ReactNode} props.over what lies over the strip
+ * @param {React.ReactNode} props.children the fields
+ */
+export function PlanFields({ sheet, raised, strip, typing, over = null, children }) {
+  const { theme } = useTheme();
+  return (
+    <>
+      {raised ? (
+        <View {...sheet.pull} style={[ACROSS, { top: 0, height: strip }]}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={planText('plan.sheet.lower')}
+            onPress={sheet.lower}
+            style={{ flex: 1 }}
+          />
+        </View>
+      ) : null}
+      {raised ? over : null}
+      {sheet.there ? (
+        <Animated.View
+          // Down, an element's fields are still there, over the bar and out of sight.
+          pointerEvents={raised ? 'box-none' : 'none'}
+          accessibilityElementsHidden={!raised}
+          importantForAccessibility={raised ? 'auto' : 'no-hide-descendants'}
+          style={[ACROSS, { top: typing ? 0 : strip, bottom: 0 }, sheet.style]}
+        >
+          <Animated.View
+            {...sheet.listPull}
+            style={[sheetSurface(theme), { top: 0, bottom: 0 }, sheet.dragStyle]}
+          >
+            <SheetHandle pull={sheet.handlePull} onLower={sheet.lower} />
+            <View style={{ flex: 1, overflow: 'hidden' }}>{children}</View>
+          </Animated.View>
+        </Animated.View>
+      ) : null}
+    </>
+  );
+}

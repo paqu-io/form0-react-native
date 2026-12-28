@@ -165,9 +165,18 @@ export function RefusalOverFields({ view, messages, strip, typing }) {
   );
 }
 
-/** Says that the plan above an entry's fields is to look at. */
-export function ViewOnly() {
+/**
+ * Says that the plan above an entry's fields is to look at.
+ * @param {{ inLine?: boolean }} props `inLine`: beside a text on a panel, not over the plan
+ */
+export function ViewOnly({ inLine = false }) {
   const { theme } = useTheme();
+  const box = {
+    paddingVertical: 4,
+    paddingHorizontal: 9,
+    borderRadius: 7,
+    backgroundColor: theme.color.background,
+  };
   return (
     <View
       pointerEvents="none"
@@ -175,10 +184,7 @@ export function ViewOnly() {
         flexDirection: 'row',
         alignItems: 'center',
         gap: 5,
-        paddingVertical: 4,
-        paddingHorizontal: 9,
-        borderRadius: 7,
-        backgroundColor: theme.color.background,
+        ...(inLine ? { paddingLeft: 9 } : box),
       }}
     >
       <Lock size={13} color={theme.color.icon} strokeWidth={2} />

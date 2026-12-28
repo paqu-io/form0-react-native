@@ -11,6 +11,7 @@ import { useTheme } from '../theme-context.jsx';
 import { Text } from '../typography.jsx';
 import { PlanDrawing } from './plan-drawing.jsx';
 import { issueCount } from './plan-issue-list.jsx';
+import { useShownLayers } from './plan-layers.jsx';
 import { usePlanIssues } from './use-plan-issues.js';
 import { usePlanView } from './use-plan-view.js';
 
@@ -66,6 +67,7 @@ export function PlanStill({ meta, record, readOnly, onAddFloor, onOpenFloor, las
   const { color } = theme;
   const plan = usePlanView({ meta, record, scope: NO_SCOPE, readOnly: true });
   const { view, panel, floors } = plan;
+  useShownLayers(view);
   const [width, setWidth] = useState(0);
   useEffect(() => {
     const last = floors.floors.find((floor) => floor.rowId === lastFloor.current);

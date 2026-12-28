@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { Dimensions } from 'react-native';
 import { useBottomInset } from '../use-bottom-inset.js';
 import { insetInside } from './inset-inside.js';
-import { PANEL_HEIGHT } from './plan-panel.jsx';
 import { usePlanPlace } from './use-plan-place.js';
 import { useRaisedSheet } from './use-raised-sheet.js';
 
@@ -12,9 +11,10 @@ const STRIP_MIN = 140;
 
 /**
  * Where everything stands in an entry of the plan (`plan-editor.jsx`): the plan's height, its strip
- * over the fields, and their sheet.
+ * over the fields, and their sheet. `under`: the height of what stands under the plan, without the
+ * phone's own bar.
  */
-export function useEditorLayout({ edits, typing, inFields, keyboardTop, ...options }) {
+export function useEditorLayout({ under, typing, inFields, keyboardTop, ...options }) {
   const bottomInset = useBottomInset();
   // The sheet's travel follows from the place, and the place is held while the sheet is up.
   const [held, setHeld] = useState(options.startsRaised);
@@ -30,7 +30,7 @@ export function useEditorLayout({ edits, typing, inFields, keyboardTop, ...optio
   }
   const { inset } = kept.current;
   const strip = Math.max(STRIP_MIN, Math.round((place?.height || 0) * STRIP_SHARE));
-  const planHeight = !place ? 0 : edits ? place.height - PANEL_HEIGHT - inset : strip;
+  const planHeight = place ? place.height - under - inset : 0;
   const travel = Math.max(0, planHeight - strip);
   const sheet = useRaisedSheet({ ...options, typing: inFields, travel });
   useEffect(() => setHeld(sheet.raised), [sheet.raised]);

@@ -1,22 +1,25 @@
 /**
- * An entry of the plan on the whole screen (Layout A, 2026-12-26). A floor's or a room's is its
- * plan, with one panel under it and its fields on a sheet pulled up over it. Every other row's (a
- * wall's, a door's) is its fields, under a strip of the plan with the element marked, to look at.
- * A length typed on the plan and a plan question take the panel's place.
+ * An entry of the plan on the whole screen (Layout A, 2026-12-26): its plan, and its fields on a
+ * sheet over it. A floor's or a room's starts as its plan, with one panel under it. Every other
+ * row's (a wall's, a door's) starts as its fields, under a strip of the plan with the element
+ * marked; pulled down, they leave the whole plan with its lengths, to look at, over a low bar. A
+ * length typed on the plan and a plan question take the panel's place.
  */
 import React, { useEffect, useImperativeHandle, useMemo, useRef } from 'react';
-import { Animated, Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { buildingPlanEntryElement } from 'form0-core';
 import { planText } from 'form0-core/building-plan/canvas';
 import { endTyping } from '../keyboard-dismiss.js';
 import { keyboardOverlap } from '../keyboard-layout.js';
 import { useTheme } from '../theme-context.jsx';
 import { PlanDrawing } from './plan-drawing.jsx';
+import { PlanFields } from './plan-fields.jsx';
 import { planFingers } from './plan-fingers.js';
 import { historyOf } from './plan-history.js';
 import { PlanIssueCount } from './plan-issue-list.jsx';
 import { PlanOver, RefusalOverFields } from './plan-over.jsx';
-import { PANEL_HEIGHT, PlanPanel, SheetHandle, sheetSurface } from './plan-panel.jsx';
+import { useShownLayers } from './plan-layers.jsx';
+import { BAR_HEIGHT, PANEL_HEIGHT, PlanBar, PlanPanel } from './plan-panel.jsx';
 import { PlanSheets, usePlanSheets } from './plan-sheets.jsx';
 import { PlanTop, usePlanNote } from './plan-top.jsx';
 import { PlanTyping, TYPING_HEIGHT } from './plan-typing.jsx';
@@ -91,15 +94,18 @@ export function PlanEditor(props) {
   const keyboardShown = Number.isFinite(keyboardTop);
   // In a field, not in a length's: the fields then need the strip's room.
   const inFields = keyboardShown && !typing;
+  const under = edits ? PANEL_HEIGHT : BAR_HEIGHT;
   const { sheet, strip, planHeight, inset, spot } = useEditorLayout({
-    edits,
+    under,
     typing,
     inFields,
     keyboardTop,
     startsRaised: !edits || startsRaised,
-    setAside: edits && Boolean(question),
+    keeps: !edits,
+    setAside: Boolean(question),
     lessMotion,
-    onPull: openDetails,
+    // In an element's own entry nothing else is selected: its own fields come up.
+    onPull: edits ? openDetails : null,
   });
   const { place, cornerOf } = spot;
   const overlap = keyboardOverlap(place && { y: place.top, height: place.height }, keyboardTop);
@@ -107,9 +113,9 @@ export function PlanEditor(props) {
   const typingTop = !place ? 0 : place.height - Math.max(lift, inset) - TYPING_HEIGHT;
 
   const raised = sheet.raised && !question;
-  const sheets = usePlanSheets({ place, strip, overFields: !edits || raised });
+  const sheets = usePlanSheets({ place, strip, overFields: raised });
   const covered = coveredBy({
-    ...{ place, planHeight, strip, fieldsUp: edits && raised, sheetHeight: sheets.height },
+    ...{ place, planHeight, strip, fieldsUp: raised, sheetHeight: sheets.height },
     typingTop: typing ? typingTop : null,
   });
   useEffect(() => {
@@ -120,7 +126,9 @@ export function PlanEditor(props) {
 
   const width = place?.width;
   const alone = !raised && !sheets.height;
-  usePlanFrame({ view, width, height: planHeight, covered, whole: edits && alone });
+  usePlanFrame({ view, width, height: planHeight, covered, whole: alone });
+  // The strip over an element's fields is small: where it is, not its lengths.
+  useShownLayers(view, edits || !raised);
   const note = usePlanNote();
   const offers = { below: floors.below, inEntry: Boolean(roomId) };
   // The entry's own refusals show on its plan, with the plan's, and go with the next edit.
@@ -142,17 +150,17 @@ export function PlanEditor(props) {
     () => ({
       raise(then) {
         if (typing) view?.stepBack();
-        if (edits) sheet.raise(then);
-        else then?.();
+        sheet.raise(then);
       },
       back() {
         if (typing) return Boolean(view?.stepBack());
-        if (!edits) return false;
-        if (sheet.raised) {
-          sheet.lower();
+        // Back to what the entry starts as, its plan or its fields, and then out of it.
+        if (sheet.raised === edits) {
+          if (edits) sheet.lower();
+          else sheet.raise();
           return true;
         }
-        return Boolean(view?.stepBack());
+        return edits && Boolean(view?.stepBack());
       },
       showIssues: found.show,
       showRow: found.showRow,
@@ -169,15 +177,14 @@ export function PlanEditor(props) {
   };
 
   const fingers = useMemo(() => (view ? planFingers(view, cornerOf) : null), [view, cornerOf]);
-  const filled = seen && (!edits || sheet.filled);
-  const list = edits ? sheet.list : null;
+  const filled = seen && sheet.filled;
+  const { list } = sheet;
   const fields = useMemo(
     () => (filled ? renderFields(list) : null),
     [filled, renderFields, list]
   );
   // Said over the fields, unless one of them says it itself.
   const refusal = !typing && !question && !refusedInField && messages.messages.length > 0;
-  const waits = question ? { opacity: 0.42 } : null;
   return (
     <View
       ref={spot.ref}
@@ -199,7 +206,7 @@ export function PlanEditor(props) {
       >
         {view && width > 0 ? <PlanDrawing view={view} width={width} height={planHeight} /> : null}
       </View>
-      {edits && !question ? (
+      {question ? null : (
         <View
           pointerEvents="box-none"
           // Under the fields: not there for a screen reader either.
@@ -212,10 +219,12 @@ export function PlanEditor(props) {
               view={view}
               // Over the fields while they are up, and beside what is typed.
               messages={raised || typing ? null : messages}
-              history={historyOf(context, view, readOnly)}
-              issues={<PlanIssueCount count={found.count} onPress={found.show} />}
+              history={edits ? historyOf(context, view, readOnly) : null}
+              issues={
+                edits ? <PlanIssueCount count={found.count} onPress={found.show} /> : null
+              }
               onFront={front.shown}
-              bottom={PANEL_HEIGHT + inset}
+              bottom={under + inset}
             />
           )}
           {alone ? (
@@ -226,59 +235,35 @@ export function PlanEditor(props) {
               note={note}
             />
           ) : null}
-          <PlanPanel
-            panel={panel}
-            onAction={act}
-            onWaits={front.shown ? () => note[1](planText('plan.view.toolsInFront')) : null}
-            onClose={() => view.stepBack()}
-            onRaise={openDetails || (() => sheet.raise())}
-            pull={sheet.pull}
-            inset={inset}
-          />
+          {edits ? (
+            <PlanPanel
+              panel={panel}
+              onAction={act}
+              onWaits={front.shown ? () => note[1](planText('plan.view.toolsInFront')) : null}
+              onClose={() => view.stepBack()}
+              onRaise={openDetails || (() => sheet.raise())}
+              pull={sheet.pull}
+              inset={inset}
+            />
+          ) : (
+            <PlanBar panel={panel} onRaise={() => sheet.raise()} pull={sheet.pull} inset={inset} />
+          )}
         </View>
-      ) : null}
-      {edits && raised ? (
-        <View
-          {...sheet.pull}
-          style={{ position: 'absolute', left: 0, right: 0, top: 0, height: strip }}
-        >
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={planText('plan.sheet.lower')}
-            onPress={sheet.lower}
-            style={{ flex: 1 }}
-          />
-        </View>
-      ) : null}
-      {edits ? null : (
-        <PlanTop view={view} front={front} show={null} saysViewOnly={!refusal} note={note} />
       )}
-      {!edits || sheet.there ? (
-        <Animated.View
-          pointerEvents={question ? 'none' : 'box-none'}
-          style={[
-            { position: 'absolute', left: 0, right: 0, top: inFields ? 0 : strip, bottom: 0 },
-            edits ? sheet.style : null,
-          ]}
-        >
-          <Animated.View
-            {...(edits ? sheet.listPull : null)}
-            style={[
-              sheetSurface(theme),
-              { top: 0, bottom: 0 },
-              edits ? sheet.dragStyle : null,
-            ]}
-          >
-            {edits ? (
-              <SheetHandle pull={sheet.handlePull} onLower={sheet.lower} />
-            ) : (
-              <View style={{ height: 8 }} />
-            )}
-            <View style={[{ flex: 1, overflow: 'hidden' }, edits ? null : waits]}>{fields}</View>
-          </Animated.View>
-        </Animated.View>
-      ) : null}
-      {refusal && (!edits || raised) ? (
+      <PlanFields
+        sheet={sheet}
+        raised={raised}
+        strip={strip}
+        typing={inFields}
+        over={
+          edits ? null : (
+            <PlanTop view={view} front={front} show={null} saysViewOnly={!refusal} note={note} />
+          )
+        }
+      >
+        {fields}
+      </PlanFields>
+      {refusal && raised ? (
         <RefusalOverFields view={view} messages={messages} strip={strip} typing={inFields} />
       ) : null}
       {typing && view ? (
