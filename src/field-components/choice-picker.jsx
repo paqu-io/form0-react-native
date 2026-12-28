@@ -4,12 +4,17 @@
 // accents), the options with radio circles or checkboxes, then "Other", never filtered. Single
 // choice closes on pick; multiple choice stays open. The field itself is ChoiceTrigger.
 import React, { useEffect, useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { Check } from 'lucide-react-native';
 import { useTheme } from '../theme-context.jsx';
 import { inputStyle } from '../control-styles.js';
 import { Text, TextInput } from '../typography.jsx';
-import { BottomSheet, BottomSheetHeader, bottomSheetSurface } from '../bottom-sheet.jsx';
+import {
+  BottomSheet,
+  BottomSheetHeader,
+  SheetScrollView,
+  bottomSheetSurface,
+} from '../bottom-sheet.jsx';
 import { filterOptions } from '../utils/choice-search.js';
 
 export { ChoiceTrigger } from './choice-trigger.jsx';
@@ -142,7 +147,7 @@ export function ChoicePickerSheet({
           />
         </View>
       ) : null}
-      <ScrollView
+      <SheetScrollView
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingHorizontal: 8, paddingTop: 8, paddingBottom: 28 }}
       >
@@ -167,7 +172,7 @@ export function ChoicePickerSheet({
             {row(otherOption, true)}
           </>
         ) : null}
-      </ScrollView>
+      </SheetScrollView>
     </BottomSheet>
   );
 }

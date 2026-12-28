@@ -1,16 +1,17 @@
 /**
- * What stands at the plan's top: the switch Plan | Front, beside it "Show" or that the plan is only
- * looked at, and on Front the wall's name between the arrows to the room's others. What can't be
- * pressed says why, as there is no pointer to rest on it.
+ * What stands at the plan's top, in one row: the switch Plan | Front, and beside it "Show", that
+ * the plan is only looked at, or on Front, which has nothing to show or hide, the wall's name
+ * between the arrows to the room's others. What can't be pressed says why, as there is no pointer
+ * to rest on it.
  */
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
 import { planText } from 'form0-core/building-plan/canvas';
 import { useTheme } from '../theme-context.jsx';
 import { Text } from '../typography.jsx';
 import { EDGE_OVER_PLAN, floating, ViewOnly } from './plan-over.jsx';
-import { PlanShow } from './plan-show.jsx';
+import { PlanShowButton } from './plan-show.jsx';
 
 const HEIGHT = 42;
 const GAP = 8;
@@ -130,7 +131,12 @@ function WallLine({ view, front }) {
   const { wall, index, total } = front;
   const alone = total < 2;
   return (
-    <View style={[floating(theme), { height: HEIGHT, flexDirection: 'row', alignItems: 'center' }]}>
+    <View
+      style={[
+        floating(theme),
+        { height: HEIGHT, flexShrink: 1, flexDirection: 'row', alignItems: 'center' },
+      ]}
+    >
       <StepButton
         icon={ChevronLeft}
         label={planText('plan.front.previous')}
@@ -145,7 +151,7 @@ function WallLine({ view, front }) {
           { index, total }
         )}`}
         // As wide for each wall of the room, so that the arrows stay under the finger.
-        style={{ minWidth: 104, alignItems: 'center' }}
+        style={{ minWidth: 104, flexShrink: 1, alignItems: 'center' }}
       >
         <Text numberOfLines={1} style={{ color: theme.color.description, fontSize: 15 }}>
           <Text style={{ color: theme.color.foreground, fontSize: 15, fontWeight: '600' }}>
@@ -199,16 +205,16 @@ function Note({ text, top, onPress }) {
  * @param {object | null} props.view the plan's
  * @param {{ available: boolean, shown: boolean, wall: string, index: number, total: number }}
  *   props.front the view's `front`
- * @param {{ below: string | null, inEntry: boolean } | null} props.show "Show"'s, null over an
- *   entry's fields, where the plan is only looked at
+ * @param {{ offers: object, open: boolean, onPress: () => void } | null} props.show its button's
+ *   (`PlanShowButton`), null over an entry's fields, where the plan is only looked at
  * @param {boolean} props.saysViewOnly it says so there
  * @param {[string | null, (text: string) => void, () => void]} props.note `usePlanNote`'s
  */
 export function PlanTop({ view, front, show, saysViewOnly, note }) {
   const [said, say, unsay] = note;
-  const steps = Boolean(show) && front.shown;
-  // Another view or another wall: what was said is about the one before.
-  useEffect(unsay, [front]);
+  // Another view or another wall: what was said is about the one before. Not an effect, which would
+  // run after it is shown, and take back what a tap has just said.
+  useLayoutEffect(unsay, [front]);
   return (
     <View
       pointerEvents="box-none"
@@ -226,26 +232,15 @@ export function PlanTop({ view, front, show, saysViewOnly, note }) {
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'space-between',
+          gap: GAP,
         }}
       >
         <ViewSwitch view={view} front={front} say={say} unsay={unsay} />
-        {show ? (
-          <PlanShow
-            {...show}
-            onWaits={front.shown ? () => say(planText('plan.show.front')) : null}
-          />
-        ) : saysViewOnly ? (
-          <ViewOnly />
-        ) : null}
+        {show && front.shown ? <WallLine view={view} front={front} /> : null}
+        {show && !front.shown ? <PlanShowButton {...show} /> : null}
+        {!show && saysViewOnly ? <ViewOnly /> : null}
       </View>
-      {steps ? (
-        <View pointerEvents="box-none" style={{ marginTop: GAP, alignItems: 'center' }}>
-          <WallLine view={view} front={front} />
-        </View>
-      ) : null}
-      {said ? (
-        <Note text={said} top={(HEIGHT + GAP) * (steps ? 2 : 1)} onPress={unsay} />
-      ) : null}
+      {said ? <Note text={said} top={HEIGHT + GAP} onPress={unsay} /> : null}
     </View>
   );
 }

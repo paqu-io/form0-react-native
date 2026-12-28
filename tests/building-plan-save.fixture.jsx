@@ -68,6 +68,10 @@ export function runBuildingPlanSaveTests(FormRenderer) {
     fireEvent.click(screen.getByRole('button', { name: 'Show on the plan' }));
     // Its accessibility role, a switch, is not a DOM role in this adapter.
     fireEvent.click(await screen.findByLabelText('Lengths', { exact: true }));
+    // Put away as the fields are: by the plan above it or its handle, without a Done.
+    expect(screen.queryAllByText('Done', { exact: true })).toHaveLength(0);
+    fireEvent.click(screen.getByLabelText('Close', { exact: true }));
+    await waitFor(() => expect(screen.queryAllByText('Show on the plan')).toHaveLength(0));
     expect(
       await screen.findByRole('button', { name: 'Show on the plan · some hidden' })
     ).toBeTruthy();

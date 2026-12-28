@@ -42,7 +42,12 @@ import { useRepeatableInstanceEngine } from './use-repeatable-instance.js';
 import { FormHeader } from './form-header.jsx';
 import { AlertButtons } from './alert-buttons.jsx';
 import { PlanQuestionSheet } from './building-plan/plan-question-sheet.jsx';
-import { BottomSheet, BottomSheetHeader, bottomSheetSurface } from './bottom-sheet.jsx';
+import {
+  BottomSheet,
+  BottomSheetHeader,
+  SheetScrollView,
+  bottomSheetSurface,
+} from './bottom-sheet.jsx';
 import { ConfirmDialog } from './confirm-dialog.jsx';
 import { afterKeyboardCloses } from './keyboard-dismiss.js';
 import {
@@ -3468,7 +3473,7 @@ function FormNavigationSheet({
           </Text>
         </Pressable>
       </View>
-      <ScrollView
+      <SheetScrollView
         contentContainerStyle={{
           padding: 16,
           paddingBottom: 28,
@@ -3651,7 +3656,7 @@ function FormNavigationSheet({
         ) : (
           <Text style={{ color: theme.color.description }}>This form has no sections.</Text>
         )}
-      </ScrollView>
+      </SheetScrollView>
     </BottomSheet>
   );
 }

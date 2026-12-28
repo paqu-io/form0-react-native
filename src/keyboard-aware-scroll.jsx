@@ -32,7 +32,7 @@ import {
   orderByPosition,
 } from './keyboard-layout.js';
 import { afterKeyboardCloses, endTyping } from './keyboard-dismiss.js';
-import { pulledPastTop } from './building-plan/sheet-pull.js';
+import { pulledPastTop } from './sheet-drag.js';
 
 const KEYBOARD_DISMISS_MODE = Platform.OS === 'ios' ? 'interactive' : 'on-drag';
 export const KEYBOARD_TOOLBAR_HEIGHT = 44;

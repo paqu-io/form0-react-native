@@ -4,14 +4,13 @@
  * beside it opens its entry, at its field.
  */
 import React, { useRef } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { AlertCircle, ChevronRight } from 'lucide-react-native';
 import { planText } from 'form0-core/building-plan/canvas';
-import { BottomSheet, BottomSheetHeader, bottomSheetSurface } from '../bottom-sheet.jsx';
 import { useTheme } from '../theme-context.jsx';
 import { Text } from '../typography.jsx';
-import { useBottomInset } from '../use-bottom-inset.js';
 import { floating } from './plan-over.jsx';
+import { PlanSheet } from './plan-sheet.jsx';
 
 export const issueCount = (count) =>
   planText(count === 1 ? 'plan.issues.one' : 'plan.issues.other', { count });
@@ -93,40 +92,37 @@ function IssueRow({ item, onShow, onOpen }) {
  * @param {object} props
  * @param {object[]} props.items `use-plan-issues.js`'s
  * @param {boolean} props.visible
+ * @param {object} props.place `PlanSheet`'s
  * @param {() => void} props.onClose
  * @param {(item: object) => void} props.onShow its element on the plan, once the sheet is gone
  * @param {(item: object) => void} props.onOpen its entry, once the sheet is gone
  */
-export function PlanIssueSheet({ items, visible, onClose, onShow, onOpen }) {
-  const { theme } = useTheme();
-  const inset = useBottomInset();
+export function PlanIssueSheet({ items, visible, place, onClose, onShow, onOpen }) {
   const chosen = useRef(null);
   const choose = (then) => {
     chosen.current = then;
     onClose();
   };
   return (
-    <BottomSheet
+    <PlanSheet
       visible={visible}
-      onRequestClose={onClose}
+      title={issueCount(items.length)}
+      place={place}
+      onClose={onClose}
       onClosed={() => {
         const then = chosen.current;
         chosen.current = null;
         then?.();
       }}
-      style={bottomSheetSurface(theme, '72%')}
     >
-      <BottomSheetHeader title={issueCount(items.length)} onDone={onClose} />
-      <ScrollView contentContainerStyle={{ paddingBottom: 12 + inset }}>
-        {items.map((item) => (
-          <IssueRow
-            key={item.key}
-            item={item}
-            onShow={() => choose(() => onShow(item))}
-            onOpen={() => choose(() => onOpen(item))}
-          />
-        ))}
-      </ScrollView>
-    </BottomSheet>
+      {items.map((item) => (
+        <IssueRow
+          key={item.key}
+          item={item}
+          onShow={() => choose(() => onShow(item))}
+          onOpen={() => choose(() => onOpen(item))}
+        />
+      ))}
+    </PlanSheet>
   );
 }

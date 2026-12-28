@@ -2,16 +2,15 @@
  * "Show" over the plan: what it draws, as switches on a sheet (the web's Show menu; the mockup of
  * Layout A, 2026-12-25). Its button has a dot while something shown at the start is hidden.
  */
-import React, { useState } from 'react';
-import { Platform, Pressable, ScrollView, Switch, View } from 'react-native';
+import React from 'react';
+import { Platform, Pressable, Switch, View } from 'react-native';
 import { Layers } from 'lucide-react-native';
 import { planHidesSome, planShowItems, planText } from 'form0-core/building-plan/canvas';
-import { BottomSheet, BottomSheetHeader, bottomSheetSurface } from '../bottom-sheet.jsx';
 import { useTheme } from '../theme-context.jsx';
 import { Text } from '../typography.jsx';
-import { useBottomInset } from '../use-bottom-inset.js';
 import { usePlanLayers } from './plan-layers.jsx';
 import { floating } from './plan-over.jsx';
+import { PlanSheet } from './plan-sheet.jsx';
 
 function LayerSwitch({ item, onToggle }) {
   const { theme } = useTheme();
@@ -59,69 +58,74 @@ function LayerSwitch({ item, onToggle }) {
   );
 }
 
-/**
- * @param {{ below: string | null, inEntry: boolean, onWaits?: (() => void) | null }} props
- *   `below`: the name of the floor under the one shown; `inEntry`: a room is open, not a floor;
- *   `onWaits`: it has nothing to choose now, and this says why
- */
-export function PlanShow({ below, inEntry, onWaits = null }) {
+/** Its button. `offers`: what the sheet is told of the plan; `open`: the sheet is up. */
+export function PlanShowButton({ offers, open, onPress }) {
   const { theme } = useTheme();
-  const inset = useBottomInset();
-  const { layers, setLayer } = usePlanLayers();
-  const [open, setOpen] = useState(false);
-  const items = planShowItems({ layers, below, inEntry });
-  const someOff = !onWaits && planHidesSome(items);
-  const ink = onWaits ? theme.color.borderStrong || theme.color.border : theme.color.foreground;
+  const { layers } = usePlanLayers();
+  const someOff = planHidesSome(planShowItems({ layers, ...offers }));
   const title = planText('plan.show.title');
-  const close = () => setOpen(false);
   return (
-    <>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={someOff ? `${title} · ${planText('plan.show.someOff')}` : title}
-        accessibilityState={{ expanded: open, disabled: Boolean(onWaits) }}
-        onPress={onWaits || (() => setOpen(true))}
-        hitSlop={4}
-        style={({ pressed }) => [
-          floating(theme),
-          {
-            height: 42,
-            paddingHorizontal: 13,
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 7,
-          },
-          pressed && !onWaits && { backgroundColor: theme.color.fillPress || theme.color.section },
-        ]}
-      >
-        <Layers size={18} strokeWidth={2} color={ink} />
-        <Text style={{ color: ink, fontSize: 15, fontWeight: '600' }}>
-          {planText('plan.show.button')}
-        </Text>
-        {someOff ? (
-          <View
-            style={{
-              position: 'absolute',
-              top: -3,
-              right: -3,
-              width: 11,
-              height: 11,
-              borderRadius: 6,
-              borderWidth: 2,
-              borderColor: theme.color.background,
-              backgroundColor: theme.color.primary,
-            }}
-          />
-        ) : null}
-      </Pressable>
-      <BottomSheet visible={open} onRequestClose={close} style={bottomSheetSurface(theme, '72%')}>
-        <BottomSheetHeader title={title} onDone={close} />
-        <ScrollView contentContainerStyle={{ paddingBottom: 12 + inset }}>
-          {items.map((item) => (
-            <LayerSwitch key={item.key} item={item} onToggle={setLayer} />
-          ))}
-        </ScrollView>
-      </BottomSheet>
-    </>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={someOff ? `${title} · ${planText('plan.show.someOff')}` : title}
+      accessibilityState={{ expanded: open }}
+      onPress={onPress}
+      hitSlop={4}
+      style={({ pressed }) => [
+        floating(theme),
+        {
+          height: 42,
+          paddingHorizontal: 13,
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 7,
+        },
+        pressed && { backgroundColor: theme.color.fillPress || theme.color.section },
+      ]}
+    >
+      <Layers size={18} strokeWidth={2} color={theme.color.foreground} />
+      <Text style={{ color: theme.color.foreground, fontSize: 15, fontWeight: '600' }}>
+        {planText('plan.show.button')}
+      </Text>
+      {someOff ? (
+        <View
+          style={{
+            position: 'absolute',
+            top: -3,
+            right: -3,
+            width: 11,
+            height: 11,
+            borderRadius: 6,
+            borderWidth: 2,
+            borderColor: theme.color.background,
+            backgroundColor: theme.color.primary,
+          }}
+        />
+      ) : null}
+    </Pressable>
+  );
+}
+
+/**
+ * @param {object} props
+ * @param {{ below: string | null, inEntry: boolean }} props.offers `below`: the name of the floor
+ *   under the one shown; `inEntry`: a room is open, not a floor
+ * @param {boolean} props.visible
+ * @param {object} props.place `PlanSheet`'s
+ * @param {() => void} props.onClose
+ */
+export function PlanShowSheet({ offers, visible, place, onClose }) {
+  const { layers, setLayer } = usePlanLayers();
+  return (
+    <PlanSheet
+      visible={visible}
+      title={planText('plan.show.title')}
+      place={place}
+      onClose={onClose}
+    >
+      {planShowItems({ layers, ...offers }).map((item) => (
+        <LayerSwitch key={item.key} item={item} onToggle={setLayer} />
+      ))}
+    </PlanSheet>
   );
 }

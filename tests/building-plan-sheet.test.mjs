@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  pulledPastTop,
+  coveredBy,
   pulledTo,
   pulledUp,
   staysRaised,
@@ -26,18 +26,23 @@ test('let go, it goes on where it was pulled or swiped, and back after less', ()
   assert.equal(staysRaised({ from: 1, raised: 0.6, vy: -0.4 }), true, 'changed their mind');
 });
 
-test('the fields at their top, dragged further down, push the sheet down', () => {
-  const end = (y, speed) => pulledPastTop({ contentOffset: { y }, velocity: { y: speed } });
-  assert.equal(end(0, 1.2), true, 'Android stops them at the top');
-  assert.equal(end(-60, 0), true, 'iOS lets them past it');
-  assert.equal(end(0, 0.1), false);
-  assert.equal(end(120, -2), false, 'scrolled instead');
-  assert.equal(pulledPastTop({}), false);
-});
-
 test("an element's panel pulled up opens its fields; pushed down or barely moved, nothing", () => {
   assert.equal(pulledUp({ dy: -40, vy: -0.2 }), true);
   assert.equal(pulledUp({ dy: -12, vy: -0.5 }), true);
   assert.equal(pulledUp({ dy: -12, vy: -0.2 }), false);
   assert.equal(pulledUp({ dy: 60, vy: 0.4 }), false);
+});
+
+test("the plan is covered by what is over it, Show's sheet and the issues' above the panel", () => {
+  // The panel under the plan is 160 high; the fields leave 200 of the plan.
+  const over = (what) =>
+    coveredBy({ place: { height: 700 }, planHeight: 540, strip: 200, sheetHeight: 0, ...what });
+  assert.equal(over({}), 0);
+  assert.equal(over({ fieldsUp: true }), 340);
+  assert.equal(over({ sheetHeight: 500 }), 340, 'as tall as the fields');
+  assert.equal(over({ sheetHeight: 250 }), 90);
+  assert.equal(over({ sheetHeight: 120 }), 0, 'no higher than the panel');
+  assert.equal(over({ sheetHeight: 250, fieldsUp: true }), 340, 'over the fields');
+  assert.equal(over({ typingTop: 380 }), 160);
+  assert.equal(coveredBy({ place: null }), 0);
 });

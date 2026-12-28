@@ -14,11 +14,13 @@ import { useTheme } from '../theme-context.jsx';
 import { PlanDrawing } from './plan-drawing.jsx';
 import { planFingers } from './plan-fingers.js';
 import { historyOf } from './plan-history.js';
-import { PlanIssueCount, PlanIssueSheet } from './plan-issue-list.jsx';
+import { PlanIssueCount } from './plan-issue-list.jsx';
 import { PlanOver, RefusalOverFields } from './plan-over.jsx';
 import { PANEL_HEIGHT, PlanPanel, SheetHandle, sheetSurface } from './plan-panel.jsx';
+import { PlanSheets, usePlanSheets } from './plan-sheets.jsx';
 import { PlanTop, usePlanNote } from './plan-top.jsx';
 import { PlanTyping, TYPING_HEIGHT } from './plan-typing.jsx';
+import { coveredBy } from './sheet-pull.js';
 import { useEditorIssues } from './use-editor-issues.js';
 import { useEditorLayout } from './use-editor-layout.js';
 import { useKeyboardLift } from './use-keyboard-lift.js';
@@ -74,8 +76,7 @@ export function PlanEditor(props) {
     onFocusRow: (path) => openFrom(path),
     onMessageBox,
   });
-  const { view, panel, selection, floors, messages, status, lengthField, lessMotion } = plan;
-  const { front } = plan;
+  const { view, panel, selection, floors, messages, status, lengthField, front, lessMotion } = plan;
   // From Front, an entry opens on Front.
   const openFrom = (path, options) => openRow(path, { ...options, onFront: front.shown });
   const typing = Boolean(lengthField) && !question;
@@ -100,19 +101,17 @@ export function PlanEditor(props) {
     lessMotion,
     onPull: openDetails,
   });
-  const { place } = spot;
+  const { place, cornerOf } = spot;
   const overlap = keyboardOverlap(place && { y: place.top, height: place.height }, keyboardTop);
   const { lift, expectKeyboard } = useKeyboardLift({ typing, keyboardShown, overlap });
   const typingTop = !place ? 0 : place.height - Math.max(lift, inset) - TYPING_HEIGHT;
 
   const raised = sheet.raised && !question;
-  const covered = !place
-    ? 0
-    : typing
-      ? planHeight - typingTop
-      : edits && raised
-        ? planHeight - strip
-        : 0;
+  const sheets = usePlanSheets({ place, strip, overFields: !edits || raised });
+  const covered = coveredBy({
+    ...{ place, planHeight, strip, fieldsUp: edits && raised, sheetHeight: sheets.height },
+    typingTop: typing ? typingTop : null,
+  });
   useEffect(() => {
     if (question) endTyping();
   }, [question]);
@@ -120,8 +119,10 @@ export function PlanEditor(props) {
   usePlanQuestion(plan, question, cardTop == null ? null : Math.max(0, planHeight - cardTop));
 
   const width = place?.width;
-  usePlanFrame({ view, width, height: planHeight, covered, whole: edits && !raised });
+  const alone = !raised && !sheets.height;
+  usePlanFrame({ view, width, height: planHeight, covered, whole: edits && alone });
   const note = usePlanNote();
+  const offers = { below: floors.below, inEntry: Boolean(roomId) };
   // The entry's own refusals show on its plan, with the plan's, and go with the next edit.
   const showsIssues = useRef(false);
   useEffect(() => {
@@ -167,7 +168,6 @@ export function PlanEditor(props) {
     else if (id === 'remove' && selection?.path) onRemoveRow(selection.path);
   };
 
-  const { cornerOf } = spot;
   const fingers = useMemo(() => (view ? planFingers(view, cornerOf) : null), [view, cornerOf]);
   const filled = seen && (!edits || sheet.filled);
   const list = edits ? sheet.list : null;
@@ -207,23 +207,25 @@ export function PlanEditor(props) {
           importantForAccessibility={raised ? 'no-hide-descendants' : 'auto'}
           style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}
         >
-          <PlanOver
-            view={view}
-            // Over the fields while they are up, and beside what is typed.
-            messages={raised || typing ? null : messages}
-            history={historyOf(context, view, readOnly)}
-            issues={<PlanIssueCount count={found.count} onPress={found.show} />}
-            onFront={front.shown}
-            bottom={PANEL_HEIGHT + inset}
-          />
-          {raised ? null : (
+          {sheets.height ? null : (
+            <PlanOver
+              view={view}
+              // Over the fields while they are up, and beside what is typed.
+              messages={raised || typing ? null : messages}
+              history={historyOf(context, view, readOnly)}
+              issues={<PlanIssueCount count={found.count} onPress={found.show} />}
+              onFront={front.shown}
+              bottom={PANEL_HEIGHT + inset}
+            />
+          )}
+          {alone ? (
             <PlanTop
               view={view}
               front={front}
-              show={{ below: floors.below, inEntry: Boolean(roomId) }}
+              show={{ offers, open: sheets.showing, onPress: () => sheets.setShowing(true) }}
               note={note}
             />
-          )}
+          ) : null}
           <PlanPanel
             panel={panel}
             onAction={act}
@@ -292,7 +294,7 @@ export function PlanEditor(props) {
           lessMotion={lessMotion}
         />
       ) : null}
-      <PlanIssueSheet {...found.list} />
+      <PlanSheets sheets={sheets} offers={offers} issues={found.list} />
     </View>
   );
 }

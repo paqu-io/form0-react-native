@@ -105,6 +105,8 @@ test('while a finger moves the view, the picture there is moves with it', (t) =>
 test('Front stands clear of what lies over it, without its map on a low plan', () => {
   const high = frontLayout({ whole: true, height: 640 });
   assert.equal(high.heights, 'left');
+  // Under the one row at the top, a mark on a wall's corner too.
+  assert.ok(high.margin.top >= 12 + 42 + 12);
   // The map over the buttons, the wall's lengths over the map.
   assert.ok(high.map.bottom >= 12 + 42 && high.margin.bottom >= high.map.bottom + 84);
   const low = frontLayout({ whole: true, height: 460 });

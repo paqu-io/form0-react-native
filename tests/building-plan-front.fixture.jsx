@@ -54,10 +54,28 @@ export function runBuildingPlanFrontTests(FormRenderer) {
     // What waits says why.
     fireEvent.click(last('Split'));
     expect(await screen.findByText('Switch to Plan to edit')).toBeTruthy();
-    fireEvent.click(last('Show on the plan'));
-    expect(await screen.findByText('Front always shows bands, beams and lengths')).toBeTruthy();
+    // The wall line is where "Show" stands on the plan: Front has nothing to show or hide.
+    expect(screen.queryAllByRole('button', { name: 'Show on the plan' })).toHaveLength(0);
     fireEvent.click(choice('Plan'));
     await waitFor(() => expect(screen.queryAllByLabelText('Next wall')).toHaveLength(0));
+    expect(last('Show on the plan')).toBeTruthy();
+  });
+
+  it('Native says why a tool waits, tapped the moment another wall is shown', async () => {
+    await openRoom(FormRenderer);
+    await showFront();
+    await line('W1, 1 of 4');
+    // Before anything that runs once the wall is on the screen.
+    const watch = new MutationObserver(() => {
+      if (!screen.queryAllByLabelText('Front view of W2, 2 of 4').length) return;
+      watch.disconnect();
+      last('Split').click();
+    });
+    watch.observe(document.body, { subtree: true, childList: true, attributes: true });
+    fireEvent.click(last('Next wall'));
+    await line('W2, 2 of 4');
+    expect(await screen.findByText('Switch to Plan to edit')).toBeTruthy();
+    watch.disconnect();
   });
 
   it('Native opens a wall’s entry from Front, and comes back to that wall', async () => {

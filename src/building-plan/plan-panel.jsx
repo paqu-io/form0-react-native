@@ -19,11 +19,8 @@ const BOTTOM = 8;
 /** The panel's height without the phone's own bar under it. */
 export const PANEL_HEIGHT = GRAB_HEIGHT + LINE_HEIGHT + CELLS_HEIGHT + BOTTOM;
 
-/** What the panel, the sheet and the typing panel have in common: a surface over the plan. */
-export const sheetSurface = (theme) => ({
-  position: 'absolute',
-  left: 0,
-  right: 0,
+/** A surface that comes up over the plan from the bottom of the screen. */
+export const planSurface = (theme) => ({
   backgroundColor: theme.color.background,
   borderTopLeftRadius: 18,
   borderTopRightRadius: 18,
@@ -34,6 +31,14 @@ export const sheetSurface = (theme) => ({
   shadowRadius: 9,
   shadowOffset: { width: 0, height: -4 },
   elevation: 8,
+});
+
+/** The panel's, the fields' and the typing panel's, where they stand. */
+export const sheetSurface = (theme) => ({
+  position: 'absolute',
+  left: 0,
+  right: 0,
+  ...planSurface(theme),
 });
 
 // The handle over the fields: as tall as a finger needs.
@@ -64,7 +69,7 @@ function GrabBar({ label, onPress }) {
   );
 }
 
-/** The sheet's own handle: slid down, it lowers the sheet; a touch alone does nothing. */
+/** A sheet's own handle: slid down, it lowers the sheet; a touch alone does nothing. */
 export function SheetHandle({ pull, onLower }) {
   return (
     <View

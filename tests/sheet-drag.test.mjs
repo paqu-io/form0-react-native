@@ -1,6 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dragFrame, dragEnd, CLOSE_SHARE } from '../src/sheet-drag.js';
+import {
+  CLOSE_SHARE,
+  dragEnd,
+  dragFrame,
+  isPull,
+  pulledPastTop,
+  pullOf,
+  TAKES_FINGER,
+} from '../src/sheet-drag.js';
 
 // A sheet that opened at 400 and may grow to 780.
 const stops = { initial: 400, expanded: 780 };
@@ -35,6 +43,18 @@ test('far enough down, or flicked down below the opening height, closes the shee
   assert.deepEqual(end(400 * CLOSE_SHARE + 10, 0), { close: true });
   assert.deepEqual(end(40, 0), { height: 400 });
   assert.deepEqual(end(40, 1.5), { close: true });
+  // An easy swipe is enough, a finger that has stopped isn't.
+  assert.deepEqual(end(40, 0.4), { close: true });
+  assert.deepEqual(end(40, 0.1), { height: 400 });
+});
+
+test('a list at its top, dragged further down, pulls its sheet down', () => {
+  const end = (y, speed) => pulledPastTop({ contentOffset: { y }, velocity: { y: speed } });
+  assert.equal(end(0, 1.2), true, 'Android stops it at the top');
+  assert.equal(end(-60, 0), true, 'iOS lets it past it');
+  assert.equal(end(0, 0.1), false);
+  assert.equal(end(120, -2), false, 'scrolled instead');
+  assert.equal(pulledPastTop({}), false);
 });
 
 test('without a way to close, the sheet comes back to where it opened', () => {
@@ -49,4 +69,27 @@ test('a sheet that opened as tall as allowed only moves down', () => {
   assert.deepEqual(dragEnd({ startHeight: 780, dy: -100, vy: -2, canClose: true, ...full }), {
     height: 780,
   });
+});
+
+test('a handle takes the finger as it goes down, before the Modal does, and follows it', () => {
+  // Found on a phone, 2026-12-27: asked only about the finger's way, the handle never got it.
+  const told = [];
+  const sheet = {
+    grant: () => told.push('grant'),
+    move: (dy) => told.push(dy),
+    release: (dy, vy) => told.push(['release', dy, vy]),
+  };
+  const handle = pullOf(sheet, { asks: isPull, atOnce: true });
+  assert.equal(handle.onStartShouldSetPanResponder(), true);
+  assert.equal(TAKES_FINGER.onStartShouldSetResponder(), true, 'and so does the sheet under it');
+  assert.equal('onStartShouldSetPanResponder' in pullOf(sheet, { asks: isPull }), false);
+
+  handle.onPanResponderGrant();
+  handle.onPanResponderRelease({}, { dy: 0, vy: 0 });
+  assert.deepEqual(told, [], 'a touch alone moves nothing');
+  handle.onPanResponderGrant();
+  handle.onPanResponderMove({}, { dy: 2 });
+  handle.onPanResponderMove({}, { dy: 40 });
+  handle.onPanResponderRelease({}, { dy: 40, vy: 0.4 });
+  assert.deepEqual(told, ['grant', 2, 40, ['release', 40, 0.4]]);
 });

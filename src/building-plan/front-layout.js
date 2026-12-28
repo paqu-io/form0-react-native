@@ -3,14 +3,14 @@
  * clear of what lies over it. The heights are on the left only, or the wall is drawn too small.
  */
 
-// Under the switch and the wall's name; over the buttons and the small map (`plan-top.jsx`,
-// `plan-over.jsx`).
-const TOP = 116;
+// Under the row with the switch and the wall's name; over the buttons and the small map
+// (`plan-top.jsx`, `plan-over.jsx`).
+const TOP = 72;
 const MAP_LEFT = 12;
 const MAP_BOTTOM = 66;
 const OVER_MAP = 240;
 // On a plan this low the wall needs the map's room.
-const LOW = 520;
+const LOW = 476;
 const OVER_BUTTONS = 152;
 
 /**

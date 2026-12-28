@@ -6,7 +6,7 @@ import { frontLayout } from './front-layout.js';
  * Tells the plan's view its size, how much of its bottom is covered, and where Front stands on what
  * is left.
  * @param {{ view: object | null, width: number, height: number, covered: number, whole: boolean }}
- *   options `whole`: the plan is what is looked at, not the strip of it over an entry's fields
+ *   options `whole`: the plan is what is looked at, not the strip of it over a sheet
  */
 export function usePlanFrame({ view, width, height, covered, whole }) {
   useEffect(() => {

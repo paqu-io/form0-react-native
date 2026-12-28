@@ -8,12 +8,19 @@
 //   such as focusing a field, should run from `onClosed`: before that, the sheet's window still
 //   has the focus, and a field focused then may not get the keyboard.
 // - The handle and header drag the sheet (use-sheet-drag.js): up to just below the status bar,
-//   back to where it opened, or down to close it.
+//   back to where it opened, or down to close it. So do the backdrop, and a list on it that is at
+//   its top (`SheetScrollView`), downwards.
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Animated, Dimensions, Easing, Modal, Pressable, View } from 'react-native';
+import { Animated, Dimensions, Easing, Modal, Pressable, ScrollView, View } from 'react-native';
 import { useTheme } from './theme-context.jsx';
+import { TAKES_FINGER } from './sheet-drag.js';
 import { Text } from './typography.jsx';
-import { SheetDragProvider, useSheetDrag, useSheetDragHandlers } from './use-sheet-drag.js';
+import {
+  SheetDragProvider,
+  useSheetDrag,
+  useSheetDragHandlers,
+  useSheetList,
+} from './use-sheet-drag.js';
 
 const OPEN_MS = 260;
 const CLOSE_MS = 200;
@@ -37,9 +44,22 @@ function slideDistance(openShare) {
  * @param {object} [props.style] the sheet's own style (background, radius, max height)
  * @param {number} [props.openShare] opens at this share of the screen's height (the image
  *   sheet); without it the sheet fits its content, up to its max height
+ * @param {boolean} [props.grows] dragged up, it gets taller
+ * @param {boolean} [props.dims] what is behind it is dimmed
+ * @param {(height: number) => void} [props.onHeight] how high it stands, once laid out
  * @param {React.ReactNode} props.children
  */
-export function BottomSheet({ visible, onRequestClose, onClosed, style, openShare, children }) {
+export function BottomSheet({
+  visible,
+  onRequestClose,
+  onClosed,
+  style,
+  openShare,
+  grows = true,
+  dims = true,
+  onHeight,
+  children,
+}) {
   const [closing, setClosing] = useState(false);
   const [previousVisible, setPreviousVisible] = useState(visible);
   if (previousVisible !== visible) {
@@ -51,7 +71,7 @@ export function BottomSheet({ visible, onRequestClose, onClosed, style, openShar
 
   const offset = useRef(new Animated.Value(slideDistance(openShare))).current;
   const backdrop = useRef(new Animated.Value(0)).current;
-  const drag = useSheetDrag({ visible, offset, onRequestClose });
+  const drag = useSheetDrag({ visible, grows, onRequestClose });
 
   useLayoutEffect(() => {
     if (!visible) return undefined;
@@ -79,7 +99,9 @@ export function BottomSheet({ visible, onRequestClose, onClosed, style, openShar
 
   useEffect(() => {
     if (!closing) return undefined;
-    const easing = Easing.in ? Easing.in(Easing.cubic) : undefined;
+    // Let go by a finger, it goes on at once.
+    const curve = drag.letGoLow() ? Easing.out : Easing.in;
+    const easing = curve ? curve(Easing.cubic) : undefined;
     const fade = Animated.timing(backdrop, {
       toValue: 0,
       duration: CLOSE_MS,
@@ -111,6 +133,7 @@ export function BottomSheet({ visible, onRequestClose, onClosed, style, openShar
     wasRendered.current = rendered;
   }, [rendered]);
 
+  const { maxHeight, ...surface } = style || {};
   return (
     <Modal
       visible={rendered}
@@ -124,30 +147,42 @@ export function BottomSheet({ visible, onRequestClose, onClosed, style, openShar
         pointerEvents={closing ? 'none' : 'auto'}
         onLayout={drag.onRootLayout}
       >
-        <AnimatedPressable
-          accessibilityLabel="Close"
-          onPress={onRequestClose}
-          style={{
-            ...FILL,
-            backgroundColor: 'rgba(0, 0, 0, 0.35)',
-            opacity: backdrop,
-          }}
-        />
-        {/* The outer view slides (native driver) and holds the sheet's limits; the inner one
-            takes the dragged height (JavaScript driver). */}
+        <View {...drag.anyPull} style={FILL}>
+          <AnimatedPressable
+            accessibilityLabel="Close"
+            onPress={onRequestClose}
+            style={{
+              flex: 1,
+              backgroundColor: dims ? 'rgba(0, 0, 0, 0.35)' : 'transparent',
+              opacity: backdrop,
+            }}
+          />
+        </View>
+        {/* The outer view slides (native driver) and holds the sheet's limits; the inner one is the
+            sheet, with the dragged height and way down (JavaScript driver). */}
         <AnimatedView
-          onLayout={drag.onSheetLayout}
+          {...drag.listPull}
+          onLayout={(event) => {
+            drag.onSheetLayout(event);
+            onHeight?.(event.nativeEvent.layout.height);
+          }}
           style={{
-            ...style,
+            maxHeight: drag.sized ? drag.maxHeight() : maxHeight,
             ...(openShare && !drag.sized ? { height: `${openShare * 100}%` } : null),
-            ...(drag.sized ? { maxHeight: drag.maxHeight() } : null),
             transform: [{ translateY: offset }],
           }}
         >
           <AnimatedView
-            style={
-              drag.sized ? { height: drag.height } : openShare ? { flex: 1 } : { flexShrink: 1 }
-            }
+            {...TAKES_FINGER}
+            style={{
+              ...surface,
+              ...(drag.sized
+                ? { height: drag.height }
+                : openShare
+                  ? { flex: 1 }
+                  : { flexShrink: 1 }),
+              transform: [{ translateY: drag.pulled }],
+            }}
           >
             <SheetDragProvider value={drag.controller}>{children}</SheetDragProvider>
           </AnimatedView>
@@ -173,6 +208,15 @@ export function bottomSheetSurface(theme, maxHeight) {
     maxHeight,
     overflow: 'hidden',
   };
+}
+
+/** The list on a sheet: dragged down from its top, it pulls the sheet. */
+export function SheetScrollView({ children, ...props }) {
+  return (
+    <ScrollView {...props} {...useSheetList()}>
+      {children}
+    </ScrollView>
+  );
 }
 
 /**

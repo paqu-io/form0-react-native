@@ -9,14 +9,12 @@
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, PanResponder, Platform } from 'react-native';
 import { endTyping } from '../keyboard-dismiss.js';
+import { isPull } from '../sheet-drag.js';
 import { pulledDown, pulledTo, pulledUp, staysRaised } from './sheet-pull.js';
 
 const MOVE_MS = 240;
 const BACK_MS = 180;
 const EASE = Easing.out(Easing.cubic);
-
-// Up and down only, taken even from a button; sideways is the buttons' own scrolling.
-const isPull = (_event, { dx, dy }) => Math.abs(dy) > 5 && Math.abs(dy) > Math.abs(dx);
 
 /**
  * @param {object} options

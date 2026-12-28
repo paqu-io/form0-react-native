@@ -6,11 +6,16 @@
 //   header drags them taller. The image sheet opens at 75% of the screen and zooms with two
 //   fingers anywhere in its body (ZoomableImage).
 import React, { useEffect, useState } from 'react';
-import { Image, Pressable, ScrollView, View } from 'react-native';
+import { Image, Pressable, View } from 'react-native';
 import { Maximize2 } from 'lucide-react-native';
 import { useTheme } from './theme-context.jsx';
 import { Text } from './typography.jsx';
-import { BottomSheet, BottomSheetHeader, bottomSheetSurface } from './bottom-sheet.jsx';
+import {
+  BottomSheet,
+  BottomSheetHeader,
+  SheetScrollView,
+  bottomSheetSurface,
+} from './bottom-sheet.jsx';
 import { ZoomableImage } from './zoomable-image.jsx';
 import { fitImage } from './pinch-zoom.js';
 
@@ -141,7 +146,7 @@ export function DescriptionSheet({ visible, onClose, title, description }) {
       style={bottomSheetSurface(theme, '72%')}
     >
       <BottomSheetHeader title={title} onDone={onClose} titleLines={2} />
-      <ScrollView
+      <SheetScrollView
         style={{ flexGrow: 0, flexShrink: 1 }}
         contentContainerStyle={{ padding: 16, paddingBottom: 32 }}
       >
@@ -154,7 +159,7 @@ export function DescriptionSheet({ visible, onClose, title, description }) {
         >
           {description}
         </Text>
-      </ScrollView>
+      </SheetScrollView>
     </BottomSheet>
   );
 }
