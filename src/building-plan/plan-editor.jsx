@@ -33,12 +33,14 @@ import { usePlanFrame } from './use-plan-frame.js';
 import { usePlanQuestion } from './use-plan-question.js';
 import { usePlanView } from './use-plan-view.js';
 import { useLanding, useWayToRow } from './use-way-to-row.js';
+import { whenStill } from './when-still.js';
 
 /**
  * @param {object} props
  * @param {{ current: object | null }} props.api what the entry's screen asks of it: `raise(then)`,
  *   the fields in sight, then `then()`; `back()`, one step back, false when there was none;
- *   `showIssues()`, the list of the plan's issues; `showRow(path)`, a row's element on the plan
+ *   `showIssues()`, the list of the plan's issues; `showRow(path)`, a row's element on the plan;
+ *   `still()`, resolved once nothing on it is on its way
  * @param {object} props.context the entry's `{ editor, meta, path, scopeId, focusPath, onFront }`
  * @param {object} props.row the entry's row (`editor.resolveRow`)
  * @param {boolean} props.readOnly
@@ -168,8 +170,9 @@ export function PlanEditor(props) {
       },
       showIssues: found.show,
       showRow: found.showRow,
+      still: () => whenStill(() => sheet.isStill() && !view?.isMoving()),
     }),
-    [edits, sheet.raise, sheet.lower, sheet.raised, typing, view]
+    [edits, sheet.raise, sheet.lower, sheet.isStill, sheet.raised, typing, view]
   );
 
   const act = (id) => {

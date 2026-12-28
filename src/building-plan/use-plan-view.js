@@ -95,6 +95,7 @@ export function usePlanView(options) {
         return reply?.value === 'remove-openings';
       },
       readRecord: () => context?.editor.getRecord() || host.current.record,
+      currentRecord: context && context.editor.currentRecord,
       writeRecord: (_next, { operation }) =>
         context
           ? settleBuildingPlanQuestions(

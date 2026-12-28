@@ -4151,6 +4151,8 @@ function RepeatableEditorScreen({
       const run = async () => {
         try {
           await pendingPlanValueChange.current;
+          // Leaving a field also sends the fields' sheet down: the plan is worked out after it.
+          if (!finishAll) await planApi.current?.still();
           const binding = getEventBinding();
           if (
             !binding ||

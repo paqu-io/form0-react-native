@@ -109,6 +109,11 @@ export function useRaisedSheet(options) {
     [want, serve]
   );
   const lower = useCallback(() => want(false), [want]);
+  /** Whether it is where it is to be: also before it has set out, right after it was asked to. */
+  const isStill = useCallback(
+    () => settled.current && at.current === (wanted.current && !host.current.setAside ? 1 : 0),
+    []
+  );
 
   // The fields' list: whether it is at its top, where a drag down pulls the sheet instead. On iOS
   // the system scrolls whatever is asked here, and the list tells when it was let go.
@@ -211,7 +216,7 @@ export function useRaisedSheet(options) {
   const dragStyle = useMemo(() => ({ transform: [{ translateY: drag }] }), [drag]);
 
   return {
-    ...{ raised, there, filled, raise, lower, list },
+    ...{ raised, there, filled, raise, lower, isStill, list },
     ...{ handlePull, pull, listPull, style, dragStyle },
   };
 }
