@@ -87,9 +87,15 @@ export class PhonePlanView extends PlanView {
   /** Whether its screen is the one on top; shown again, what changed meanwhile is drawn. */
   setShown(shown) {
     this.hidden = !shown;
-    if (!shown || !this.drawsLate) return;
+    if (!shown) return;
+    // iOS takes the native views of a hidden screen away: Skia's new one has no picture yet.
+    if (!this.drawsLate) return void (this.movesPicture || this.showAgain());
     this.drawsLate = false;
     this.render();
+  }
+
+  showAgain() {
+    if (this.drawnFor) this.showDrawing?.({ ...this.drawnFor.drawing, shift: null });
   }
 
   render() {
@@ -117,8 +123,8 @@ export class PhonePlanView extends PlanView {
       return;
     }
     super.render();
-    // Held until the move is known (`flushPointerMove`): nothing was drawn.
-    if (this.rendersHeld) return;
+    // Held until the move is known (`flushPointerMove`), or it has no size yet: nothing was drawn.
+    if (this.rendersHeld || this.viewWidth === undefined) return;
     if (this.drawFrame != null) cancelAnimationFrame(this.drawFrame);
     this.drawFrame = null;
     const drawing = this.ctx.takeDrawing();

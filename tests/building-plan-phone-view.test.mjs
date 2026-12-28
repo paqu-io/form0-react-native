@@ -8,6 +8,8 @@ import {
 import { PhonePlanView, pictureShift } from '../src/building-plan/phone-plan-view.js';
 import { frontLayout } from '../src/building-plan/front-layout.js';
 import { insetInside } from '../src/building-plan/inset-inside.js';
+import { pictureGiver } from '../src/building-plan/skia-pictures.js';
+import { SvgContext } from '../src/building-plan/svg-context.js';
 
 const place = (point, { panOffset, zoomLevel }) => ({
   x: point.x * zoomLevel + panOffset.x,
@@ -27,7 +29,7 @@ test('a moved picture puts every point where a new drawing would', () => {
 });
 
 /** An empty plan's view with frames run by hand, and the drawings it gave. */
-function drawnPlan(t) {
+function drawnPlan(t, { context = null, sized = true } = {}) {
   const frames = new Map();
   let last = 0;
   t.mock.method(globalThis, 'setTimeout', () => 0);
@@ -45,9 +47,9 @@ function drawnPlan(t) {
     readRecord: () => editor.getRecord(),
     writeRecord: (_record, { operation }) => editor.apply(operation),
   });
-  const view = new PhonePlanView({ controller });
+  const view = new PhonePlanView({ controller, context });
   const drawings = [];
-  view.setSize(390, 600, 2);
+  if (sized) view.setSize(390, 600, 2);
   view.start();
   view.listenToDrawing((drawing) => drawings.push(drawing));
   const run = () => {
@@ -87,6 +89,93 @@ test('hidden under another screen, it draws nothing until it is shown again', (t
   view.setShown(true);
   run();
   assert.equal(drawings.length, 1);
+});
+
+test('before the plan has its size nothing is drawn; then once', (t) => {
+  const { view, drawings, run } = drawnPlan(t, { sized: false });
+  let drawn = 0;
+  const { takeDrawing } = view.ctx;
+  view.ctx.takeDrawing = (...args) => ((drawn += 1), takeDrawing.apply(view.ctx, args));
+  view.render();
+  run();
+  assert.equal(drawn, 0);
+  view.setSize(390, 600, 2);
+  run();
+  assert.deepEqual([drawn, drawings.length], [1, 1]);
+});
+
+test("shown again, Skia's view gets the picture there is: iOS made it anew", (t) => {
+  const { view, drawings, run } = drawnPlan(t, { context: new SvgContext() });
+  view.render();
+  run();
+  view.setShown(false);
+  view.setShown(true);
+  run();
+  assert.equal(drawings.length, 2);
+  assert.equal(drawings[1].shapes, drawings[0].shapes);
+});
+
+/**
+ * Skia's view as `RNSkView.h` has it (2.14): asked for a drawing while one is asked for, it does
+ * nothing, and the end of any drawing forgets what was asked for. `during`: what comes meanwhile.
+ */
+class SkiaView {
+  asked = false;
+  picture = null;
+  shown = null;
+  posted = [];
+
+  setPicture(picture) {
+    this.picture = picture;
+    if (this.asked) return;
+    this.asked = true;
+    this.posted.push(() => this.asked && this.redraw());
+  }
+
+  redraw(during = () => {}) {
+    const { picture } = this;
+    during();
+    this.shown = picture;
+    this.asked = false;
+  }
+
+  runPosted() {
+    this.posted.splice(0).forEach((task) => task());
+  }
+}
+
+test('a picture that Skia misses is given again, the last one only', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const skia = new SkiaView();
+  const given = [];
+  const pictures = pictureGiver((picture) => {
+    given.push(picture);
+    skia.setPicture(picture);
+  });
+  // The plan's first picture comes while the new view draws its empty self.
+  skia.redraw(() => pictures.give('first'));
+  skia.runPosted();
+  assert.equal(skia.shown, null, 'missed: the plan is empty');
+  t.mock.timers.tick(60);
+  skia.runPosted();
+  assert.equal(skia.shown, 'first');
+
+  // Fingers move the view: each picture once, and again only the one they leave.
+  given.length = 0;
+  for (const picture of ['a', 'b', 'c']) {
+    pictures.give(picture);
+    skia.runPosted();
+    t.mock.timers.tick(16);
+  }
+  assert.deepEqual(given, ['a', 'b', 'c']);
+  [60, 240, 1000].forEach((ms) => t.mock.timers.tick(ms));
+  assert.deepEqual(given, ['a', 'b', 'c', 'c', 'c']);
+
+  pictures.give('d');
+  pictures.stop();
+  t.mock.timers.tick(1000);
+  assert.equal(given.at(-1), 'd');
+  assert.equal(given.length, 6);
 });
 
 test('while a finger moves the view, the picture there is moves with it', (t) => {

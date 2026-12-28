@@ -3,6 +3,7 @@ import { Platform, View } from 'react-native';
 import Svg, { ClipPath, Defs, G, Path, Text as SvgText } from 'react-native-svg';
 import { FORM0_FONT_FAMILY_BY_WEIGHT } from '../fonts.js';
 import { planSkia } from './plan-skia.js';
+import { pictureGiver } from './skia-pictures.js';
 
 // The lengths' face: digits of one width.
 const MONO = Platform.OS === 'ios' ? 'Menlo' : 'monospace';
@@ -138,18 +139,21 @@ function WithSkia({ view, width, height }) {
   const size = useRef({ width, height });
   const tallest = size.current.width === width ? Math.max(size.current.height, height) : height;
   size.current = { width, height: tallest };
-  useEffect(
-    () =>
-      view.listenToDrawing(({ picture }) => {
-        const place = shown.current;
-        if (!picture || !place) return;
-        // A browser's takes it itself; a phone's goes by its number.
-        if (place.setPicture) return void place.setPicture(picture);
-        globalThis.SkiaViewApi.setJsiProperty(place.nativeId, 'picture', picture);
-        globalThis.SkiaViewApi.requestRedraw(place.nativeId);
-      }),
-    [view]
-  );
+  useEffect(() => {
+    const pictures = pictureGiver((picture) => {
+      const place = shown.current;
+      if (!place) return;
+      // A browser's takes it itself; a phone's goes by its number.
+      if (place.setPicture) return void place.setPicture(picture);
+      globalThis.SkiaViewApi.setJsiProperty(place.nativeId, 'picture', picture);
+      globalThis.SkiaViewApi.requestRedraw(place.nativeId);
+    });
+    const leave = view.listenToDrawing(({ picture }) => picture && pictures.give(picture));
+    return () => {
+      leave();
+      pictures.stop();
+    };
+  }, [view]);
   return (
     <SkiaPictureView
       ref={shown}
