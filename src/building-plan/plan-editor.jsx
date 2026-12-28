@@ -20,6 +20,7 @@ import { PlanIssueCount } from './plan-issue-list.jsx';
 import { PlanOver, RefusalOverFields } from './plan-over.jsx';
 import { useShownLayers } from './plan-layers.jsx';
 import { BAR_HEIGHT, PANEL_HEIGHT, PlanBar, PlanPanel } from './plan-panel.jsx';
+import { PlanSceneView } from './plan-scene-view.jsx';
 import { PlanSheets, usePlanSheets } from './plan-sheets.jsx';
 import { PlanTop, usePlanNote } from './plan-top.jsx';
 import { PlanTyping, TYPING_HEIGHT } from './plan-typing.jsx';
@@ -79,7 +80,10 @@ export function PlanEditor(props) {
     onFocusRow: (path) => openFrom(path),
     onMessageBox,
   });
-  const { view, panel, selection, floors, messages, status, lengthField, front, lessMotion } = plan;
+  const { view, panel, selection, floors, messages, status, lengthField, lessMotion } = plan;
+  const { front, view3d } = plan;
+  // Neither edits anything: what would says to switch to the plan.
+  const looks = front.shown || view3d.shown;
   // From Front, an entry opens on Front.
   const openFrom = (path, options) => openRow(path, { ...options, onFront: front.shown });
   const typing = Boolean(lengthField) && !question;
@@ -126,11 +130,11 @@ export function PlanEditor(props) {
 
   const width = place?.width;
   const alone = !raised && !sheets.height;
-  usePlanFrame({ view, width, height: planHeight, covered, whole: alone });
+  usePlanFrame({ view, width, height: planHeight, covered, whole: alone, topRow: !edits });
   // The strip over an element's fields is small: where it is, not its lengths.
   useShownLayers(view, edits || !raised);
   const note = usePlanNote();
-  const offers = { below: floors.below, inEntry: Boolean(roomId) };
+  const offers = { below: floors.below, inEntry: Boolean(roomId), in3d: view3d.shown };
   // The entry's own refusals show on its plan, with the plan's, and go with the next edit.
   const showsIssues = useRef(false);
   useEffect(() => {
@@ -204,7 +208,17 @@ export function PlanEditor(props) {
           overflow: 'hidden',
         }}
       >
-        {view && width > 0 ? <PlanDrawing view={view} width={width} height={planHeight} /> : null}
+        {view && width > 0 ? (
+          <>
+            <PlanSceneView
+              {...{ view, active, width }}
+              height={planHeight}
+              shown={view3d.shown}
+              onFailed={() => note[1](planText('plan.view3d.failedHere'))}
+            />
+            <PlanDrawing view={view} width={width} height={planHeight} />
+          </>
+        ) : null}
       </View>
       {question ? null : (
         <View
@@ -223,14 +237,13 @@ export function PlanEditor(props) {
               issues={
                 edits ? <PlanIssueCount count={found.count} onPress={found.show} /> : null
               }
-              onFront={front.shown}
+              onFront={looks}
               bottom={under + inset}
             />
           )}
           {alone ? (
             <PlanTop
-              view={view}
-              front={front}
+              {...{ view, front, view3d }}
               show={{ offers, open: sheets.showing, onPress: () => sheets.setShowing(true) }}
               note={note}
             />
@@ -239,7 +252,7 @@ export function PlanEditor(props) {
             <PlanPanel
               panel={panel}
               onAction={act}
-              onWaits={front.shown ? () => note[1](planText('plan.view.toolsInFront')) : null}
+              onWaits={looks ? () => note[1](planText('plan.view.toolsInFront')) : null}
               onClose={() => view.stepBack()}
               onRaise={openDetails || (() => sheet.raise())}
               pull={sheet.pull}
@@ -257,7 +270,7 @@ export function PlanEditor(props) {
         typing={inFields}
         over={
           edits ? null : (
-            <PlanTop view={view} front={front} show={null} saysViewOnly={!refusal} note={note} />
+            <PlanTop {...{ view, front, view3d, note }} show={null} saysViewOnly={!refusal} />
           )
         }
       >

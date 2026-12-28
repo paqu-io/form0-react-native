@@ -1,5 +1,5 @@
 /**
- * What stands at the plan's top, in one row: the switch Plan | Front, and beside it "Show", that
+ * What stands at the plan's top, in one row: the switch Plan | Front | 3D, and beside it "Show", that
  * the plan is only looked at, or on Front, which has nothing to show or hide, the wall's name
  * between the arrows to the room's others. What can't be pressed says why, as there is no pointer
  * to rest on it.
@@ -10,6 +10,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react-native';
 import { planText } from 'form0-core/building-plan/canvas';
 import { useTheme } from '../theme-context.jsx';
 import { Text } from '../typography.jsx';
+import { usePlanGLView } from './plan-gl-context.jsx';
 import { EDGE_OVER_PLAN, floating, ViewOnly } from './plan-over.jsx';
 import { PlanShowButton } from './plan-show.jsx';
 
@@ -48,8 +49,8 @@ function ViewButton({ label, hint, on, disabled = false, onPress }) {
       hitSlop={{ top: 4, bottom: 4 }}
       style={({ pressed }) => ({
         height: HEIGHT - 6,
-        minWidth: 58,
-        paddingHorizontal: 12,
+        minWidth: 52,
+        paddingHorizontal: 9,
         borderRadius: 8,
         alignItems: 'center',
         justifyContent: 'center',
@@ -67,8 +68,10 @@ function ViewButton({ label, hint, on, disabled = false, onPress }) {
   );
 }
 
-function ViewSwitch({ view, front, say, unsay }) {
+/** 3D is there where the app gives it a canvas (`plan-gl-context.jsx`). */
+function ViewSwitch({ view, front, view3d, say, unsay }) {
   const { theme } = useTheme();
+  const has3d = Boolean(usePlanGLView());
   const { available, shown } = front;
   const why = planText('plan.view.frontUnavailable');
   return (
@@ -79,7 +82,7 @@ function ViewSwitch({ view, front, say, unsay }) {
     >
       <ViewButton
         label={planText('plan.view.plan')}
-        on={!shown}
+        on={!shown && !view3d.shown}
         onPress={() => {
           unsay();
           view?.showPlan();
@@ -96,6 +99,19 @@ function ViewSwitch({ view, front, say, unsay }) {
           view?.showFront();
         }}
       />
+      {has3d ? (
+        <ViewButton
+          label={planText('plan.view.threeD')}
+          hint={planText(view3d.available ? 'plan.view.threeDHint' : 'plan.view.threeDNoRooms')}
+          on={view3d.shown}
+          disabled={!view3d.available}
+          onPress={() => {
+            if (!view3d.available) return say(planText('plan.view.threeDNoRooms'));
+            unsay();
+            view?.show3d();
+          }}
+        />
+      ) : null}
     </View>
   );
 }
@@ -125,10 +141,20 @@ function StepButton({ icon: Icon, label, disabled, onPress }) {
   );
 }
 
-/** "‹ W1 · 1 of 5 ›": the wall shown, and the arrows around the room. */
+// The wall line's words, and about how wide a letter of them is.
+const LINE_WIDTH = 104;
+const LETTER = 6.6;
+
+/**
+ * "‹ W1 · 1 of 5 ›": the wall shown, and the arrows around the room. On a narrow phone it takes what
+ * the switch leaves, and says the wall alone where its place doesn't fit.
+ */
 function WallLine({ view, front }) {
   const { theme } = useTheme();
   const { wall, index, total } = front;
+  const [room, setRoom] = useState(LINE_WIDTH);
+  const place = ` · ${planText('plan.front.position', { index, total })}`;
+  const fits = (wall.length + place.length) * LETTER <= room;
   const alone = total < 2;
   return (
     <View
@@ -151,13 +177,14 @@ function WallLine({ view, front }) {
           { index, total }
         )}`}
         // As wide for each wall of the room, so that the arrows stay under the finger.
-        style={{ minWidth: 104, flexShrink: 1, alignItems: 'center' }}
+        style={{ width: LINE_WIDTH, flexShrink: 1, alignItems: 'center' }}
+        onLayout={({ nativeEvent }) => setRoom(nativeEvent.layout.width)}
       >
         <Text numberOfLines={1} style={{ color: theme.color.description, fontSize: 15 }}>
           <Text style={{ color: theme.color.foreground, fontSize: 15, fontWeight: '600' }}>
             {wall}
           </Text>
-          {` · ${planText('plan.front.position', { index, total })}`}
+          {fits ? place : null}
         </Text>
       </View>
       <StepButton
@@ -205,16 +232,17 @@ function Note({ text, top, onPress }) {
  * @param {object | null} props.view the plan's
  * @param {{ available: boolean, shown: boolean, wall: string, index: number, total: number }}
  *   props.front the view's `front`
+ * @param {{ available: boolean, shown: boolean }} props.view3d the view's `view3d`
  * @param {{ offers: object, open: boolean, onPress: () => void } | null} props.show its button's
  *   (`PlanShowButton`), null over an entry's fields, where the plan is only looked at
  * @param {boolean} props.saysViewOnly it says so there
  * @param {[string | null, (text: string) => void, () => void]} props.note `usePlanNote`'s
  */
-export function PlanTop({ view, front, show, saysViewOnly, note }) {
+export function PlanTop({ view, front, view3d, show, saysViewOnly, note }) {
   const [said, say, unsay] = note;
   // Another view or another wall: what was said is about the one before. Not an effect, which would
   // run after it is shown, and take back what a tap has just said.
-  useLayoutEffect(unsay, [front]);
+  useLayoutEffect(unsay, [front, view3d]);
   return (
     <View
       pointerEvents="box-none"
@@ -235,7 +263,7 @@ export function PlanTop({ view, front, show, saysViewOnly, note }) {
           gap: GAP,
         }}
       >
-        <ViewSwitch view={view} front={front} say={say} unsay={unsay} />
+        <ViewSwitch {...{ view, front, view3d, say, unsay }} />
         {show && front.shown ? <WallLine view={view} front={front} /> : null}
         {show && !front.shown ? <PlanShowButton {...show} /> : null}
         {!show && saysViewOnly ? <ViewOnly /> : null}

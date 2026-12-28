@@ -1,6 +1,7 @@
 /**
- * How Front, a wall seen from inside its room, stands on a phone's plan (core's `setFrontLayout`):
- * clear of what lies over it. The heights are on the left only, or the wall is drawn too small.
+ * How Front, a wall seen from inside its room, and 3D stand on a phone's plan (core's
+ * `setFrontLayout` and `set3dMargin`): clear of what lies over them. Front's heights are on the
+ * left only, or the wall is drawn too small.
  */
 
 // Under the row with the switch and the wall's name; over the buttons and the small map
@@ -27,4 +28,13 @@ export function frontLayout({ whole, height }) {
     heights: 'left',
     map,
   };
+}
+
+/**
+ * What stands over 3D, under and over which it is fitted: the row with the switch and the buttons;
+ * on a strip, that row alone, and only over an element's fields (`topRow`).
+ */
+export function view3dMargin({ whole, topRow }) {
+  if (whole) return { top: 58, bottom: 50 };
+  return { top: topRow ? 44 : 0, bottom: 10 };
 }

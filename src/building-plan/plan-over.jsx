@@ -110,7 +110,7 @@ export function Refusal({ messages, index, view }) {
  * @param {{ canUndo: boolean, canRedo: boolean, undo: () => void, redo: () => void } | null}
  *   props.history null where nothing is edited
  * @param {React.ReactNode} props.issues the plan's issues, between Redo and Fit
- * @param {boolean} props.onFront a wall's front is shown, not the plan
+ * @param {boolean} props.onFront a wall's front or 3D is shown, not the plan
  * @param {number} props.bottom how far from the bottom they stand
  */
 export function PlanOver({ view, messages, history, issues, onFront, bottom }) {

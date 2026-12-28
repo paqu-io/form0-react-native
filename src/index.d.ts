@@ -331,6 +331,11 @@ export type FormRendererProps = {
   imageResolver?: ((path: string) => any) | null;
   /** Captures media for the built-in PhotoField and VideoField; without it they show a placeholder. */
   mediaPicker?: MediaPicker | null;
+  /**
+   * Draws the building plan's 3D: `expo-gl`'s `GLView`, or a view as it (a WebGL 2 context given to
+   * `onContextCreate`, shown with `endFrameEXP`). Without it the plan has no 3D.
+   */
+  buildingPlanGLView?: ComponentType<any> | null;
   engineOptions?: FormRendererEngineOptions;
 };
 

@@ -57,6 +57,19 @@ npx expo install @shopify/react-native-skia react-native-svg react-native-safe-a
 building plan, on Android and iOS. It has a native part: build your app again after installing it. In
 an app built without it the plan is drawn as SVG, much slower to zoom and drag, and a warning says so.
 
+The plan also has a 3D view, drawn with OpenGL. The package doesn't depend on a module for that: give
+the form a view that has a WebGL 2 context, such as [`expo-gl`](https://docs.expo.dev/versions/latest/sdk/gl-view/)'s
+(`npx expo install expo-gl`, then build your app again). Without one the plan has no 3D.
+
+```jsx
+import { GLView } from 'expo-gl';
+
+<FormRenderer schema={schema} buildingPlanGLView={GLView} />;
+```
+
+Another view works too if it takes `style`, calls `onContextCreate(gl)` once its context is there
+(again for a new one), and the context has `endFrameEXP()` to show what was drawn.
+
 ## ⚡ Quick example
 
 ```jsx

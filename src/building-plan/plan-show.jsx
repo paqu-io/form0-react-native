@@ -58,17 +58,24 @@ function LayerSwitch({ item, onToggle }) {
   );
 }
 
-/** Its button. `offers`: what the sheet is told of the plan; `open`: the sheet is up. */
+/**
+ * Its button. `offers`: what the sheet is told of the plan; `open`: the sheet is up. In 3D the floors
+ * below are the one choice: without any it waits.
+ */
 export function PlanShowButton({ offers, open, onPress }) {
   const { theme } = useTheme();
   const { layers } = usePlanLayers();
   const someOff = planHidesSome(planShowItems({ layers, ...offers }));
-  const title = planText('plan.show.title');
+  const waits = offers.in3d && (offers.inEntry || !offers.below);
+  const title = planText(offers.in3d ? 'plan.show.title3d' : 'plan.show.title');
+  const ink = theme.color.foreground;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={someOff ? `${title} · ${planText('plan.show.someOff')}` : title}
-      accessibilityState={{ expanded: open }}
+      accessibilityHint={waits ? planText('plan.show.threeD') : undefined}
+      accessibilityState={{ expanded: open, disabled: waits }}
+      disabled={waits}
       onPress={onPress}
       hitSlop={4}
       style={({ pressed }) => [
@@ -83,11 +90,11 @@ export function PlanShowButton({ offers, open, onPress }) {
         pressed && { backgroundColor: theme.color.fillPress || theme.color.section },
       ]}
     >
-      <Layers size={18} strokeWidth={2} color={theme.color.foreground} />
-      <Text style={{ color: theme.color.foreground, fontSize: 15, fontWeight: '600' }}>
+      <Layers size={18} strokeWidth={2} color={ink} opacity={waits ? 0.4 : 1} />
+      <Text style={{ color: ink, fontSize: 15, fontWeight: '600', opacity: waits ? 0.4 : 1 }}>
         {planText('plan.show.button')}
       </Text>
-      {someOff ? (
+      {someOff && !waits ? (
         <View
           style={{
             position: 'absolute',
@@ -108,8 +115,8 @@ export function PlanShowButton({ offers, open, onPress }) {
 
 /**
  * @param {object} props
- * @param {{ below: string | null, inEntry: boolean }} props.offers `below`: the name of the floor
- *   under the one shown; `inEntry`: a room is open, not a floor
+ * @param {{ below: string | null, inEntry: boolean, in3d: boolean }} props.offers `below`: the name
+ *   of the floor under the one shown; `inEntry`: a room is open, not a floor; `in3d`: 3D is shown
  * @param {boolean} props.visible
  * @param {object} props.place `PlanSheet`'s
  * @param {() => void} props.onClose
@@ -119,7 +126,7 @@ export function PlanShowSheet({ offers, visible, place, onClose }) {
   return (
     <PlanSheet
       visible={visible}
-      title={planText('plan.show.title')}
+      title={planText(offers.in3d ? 'plan.show.title3d' : 'plan.show.title')}
       place={place}
       onClose={onClose}
     >

@@ -35,6 +35,7 @@ Status vocabulary:
 ## Decisions
 
 - `BuildingPlanSection` and `FormLinkField` are out of scope for this parity track.
+- The building plan's 3D view needs a WebGL 2 view from the app (`buildingPlanGLView`, such as `expo-gl`'s `GLView`); without one the plan shows Plan and Front only.
 - `PhotoField` and `VideoField` ship built-in renderers but no capture dependency: the app passes a `mediaPicker`. Uploading stays with the app (`upload_status: 'local'`).
 - `SignatureField` has a built-in native implementation.
 - Full worker/store parity is deferred and is not part of the first-class native target.

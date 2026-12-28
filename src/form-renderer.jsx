@@ -58,6 +58,7 @@ import {
 import { ThemeProvider, useTheme } from './theme-context.jsx';
 import { ImageResolverProvider } from './image-resolver-context.jsx';
 import { MediaPickerProvider } from './media-picker-context.jsx';
+import { PlanGLProvider } from './building-plan/plan-gl-context.jsx';
 import { ChevronRight, List, Trash2 } from 'lucide-react-native';
 import {
   addRepeatableInstanceToState,
@@ -772,6 +773,7 @@ function FormRendererContent({
   customTheme = null,
   imageResolver = null,
   mediaPicker = null,
+  buildingPlanGLView = null,
   engineOptions,
 }) {
   // Automatic names of new plan rows (Room 1, Door 1) follow the renderer's language; the plan's
@@ -3133,49 +3135,51 @@ function FormRendererContent({
         pending={persistedFreshness?.status === 'pending'}
       >
         <ImageResolverProvider resolver={imageResolver}>
-          <MediaPickerProvider picker={mediaPicker}>
-            <FieldRegistryProvider registry={registry} renderers={renderers}>
-              <FieldHighlightProvider value={rootHighlight}>
-                <PlanFindingsProvider value={findingsOnPlans}>
-                  <FormRendererInner
-                    showHeader={showHeader}
-                    activeRepeatableScreen={activeRepeatableScreen}
-                    formName={formName}
-                    interactionMode={interactionMode}
-                    requestCancel={typeof onRequestClose === 'function' ? requestCancel : undefined}
-                    handlePrimaryAction={hasPrimaryAction ? handlePrimaryAction : undefined}
-                    enterEditMode={enterEditMode}
-                    editBlocked={Boolean(newerPlan)}
-                    canPrimaryAction={canPrimaryAction}
-                    primaryActionMode={primaryActionMode}
-                    primaryActionLabel={resolvedPrimaryActionLabel}
-                    headerAccessory={headerAccessory}
-                    showPrimaryActionsInViewMode={showPrimaryActionsInViewMode}
-                    canOpenNavigationSheet={rootNavigationPanelAvailable}
-                    navigationSections={sectionTree}
-                    navigationIssues={showRootValidationList ? rootNavigationIssues : []}
-                    navigationValidationEnabled={submitCount > 0}
-                    onNavigateToSection={navigateToRootSection}
-                    onSelectValidationIssue={navigateToRootValidationIssue}
-                    activeNavigationSectionId={activeDrilldownSectionId}
-                    renderRepeatableScreens={renderRepeatableScreens}
-                    renderMainFormContent={renderMainFormContent}
-                    // Drilldown state props
-                    isRootPage={isRootPage}
-                    isNestedDrilldownPage={isNestedDrilldownPage}
-                    isRepeatableFirstPage={isRepeatableFirstPage}
-                    activeDrilldownSectionInfo={activeDrilldownSectionInfo}
-                    popDrilldownLevel={popDrilldownLevel}
+          <PlanGLProvider glView={buildingPlanGLView}>
+            <MediaPickerProvider picker={mediaPicker}>
+              <FieldRegistryProvider registry={registry} renderers={renderers}>
+                <FieldHighlightProvider value={rootHighlight}>
+                  <PlanFindingsProvider value={findingsOnPlans}>
+                    <FormRendererInner
+                      showHeader={showHeader}
+                      activeRepeatableScreen={activeRepeatableScreen}
+                      formName={formName}
+                      interactionMode={interactionMode}
+                      requestCancel={typeof onRequestClose === 'function' ? requestCancel : undefined}
+                      handlePrimaryAction={hasPrimaryAction ? handlePrimaryAction : undefined}
+                      enterEditMode={enterEditMode}
+                      editBlocked={Boolean(newerPlan)}
+                      canPrimaryAction={canPrimaryAction}
+                      primaryActionMode={primaryActionMode}
+                      primaryActionLabel={resolvedPrimaryActionLabel}
+                      headerAccessory={headerAccessory}
+                      showPrimaryActionsInViewMode={showPrimaryActionsInViewMode}
+                      canOpenNavigationSheet={rootNavigationPanelAvailable}
+                      navigationSections={sectionTree}
+                      navigationIssues={showRootValidationList ? rootNavigationIssues : []}
+                      navigationValidationEnabled={submitCount > 0}
+                      onNavigateToSection={navigateToRootSection}
+                      onSelectValidationIssue={navigateToRootValidationIssue}
+                      activeNavigationSectionId={activeDrilldownSectionId}
+                      renderRepeatableScreens={renderRepeatableScreens}
+                      renderMainFormContent={renderMainFormContent}
+                      // Drilldown state props
+                      isRootPage={isRootPage}
+                      isNestedDrilldownPage={isNestedDrilldownPage}
+                      isRepeatableFirstPage={isRepeatableFirstPage}
+                      activeDrilldownSectionInfo={activeDrilldownSectionInfo}
+                      popDrilldownLevel={popDrilldownLevel}
+                    />
+                  </PlanFindingsProvider>
+                  <OperationAlertDialog
+                    visible={Boolean(activeAlert)}
+                    alert={activeAlert}
+                    onClose={closeAlert}
                   />
-                </PlanFindingsProvider>
-                <OperationAlertDialog
-                  visible={Boolean(activeAlert)}
-                  alert={activeAlert}
-                  onClose={closeAlert}
-                />
-              </FieldHighlightProvider>
-            </FieldRegistryProvider>
-          </MediaPickerProvider>
+                </FieldHighlightProvider>
+              </FieldRegistryProvider>
+            </MediaPickerProvider>
+          </PlanGLProvider>
         </ImageResolverProvider>
       </RecordReviewBoundary>
     </ThemeProvider>

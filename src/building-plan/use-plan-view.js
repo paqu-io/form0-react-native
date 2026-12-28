@@ -40,6 +40,7 @@ const NOTHING = Object.freeze({
   status: Object.freeze({ hintKey: null, hintParams: null }),
   problems: Object.freeze([]),
   front: Object.freeze({ available: false, shown: false, wall: '', index: 0, total: 0 }),
+  view3d: Object.freeze({ available: false, shown: false, note: null }),
   lengthField: null,
 });
 
@@ -132,8 +133,8 @@ export function usePlanView(options) {
           return same ? current : { ...current, [name]: next };
         })
       );
-    const names = ['panel', 'selection', 'floors', 'messages', 'status', 'problems', 'front'];
-    names.forEach((name) => hear(name));
+    const names = ['panel', 'selection', 'floors', 'messages', 'status', 'problems'];
+    [...names, 'front', 'view3d'].forEach((name) => hear(name));
     hear('lengthField', fieldAnywhere);
     view.start();
     if (host.current.startsOnFront || opensOnFront(element)) view.showFront();

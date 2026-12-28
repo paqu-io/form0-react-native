@@ -75,6 +75,8 @@ export class PhonePlanView extends PlanView {
   destroy() {
     if (this.drawFrame != null) cancelAnimationFrame(this.drawFrame);
     this.drawFrame = null;
+    // What still asks for a drawing gets none.
+    this.hidden = true;
     super.destroy();
   }
 
@@ -114,9 +116,9 @@ export class PhonePlanView extends PlanView {
 
   draw() {
     const { drawnFor } = this;
-    // Fingers move the view, or it glides: nothing on the plan changes. Front, a few shapes, is
-    // drawn each time.
-    const onPlan = this.movesPicture && !this.frontShown();
+    // Fingers move the view, or it glides: nothing on the plan changes. Front, a few shapes,
+    // and 3D's names are drawn each time.
+    const onPlan = this.movesPicture && !this.frontShown() && !this.view3dDrawn();
     const moves = onPlan && (this.isPanning || this.viewMotion);
     if (moves && drawnFor && Date.now() - drawnFor.time < PICTURE_MS) {
       this.showDrawing?.({ ...drawnFor.drawing, shift: pictureShift(drawnFor, this) });
