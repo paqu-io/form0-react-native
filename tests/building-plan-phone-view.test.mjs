@@ -6,6 +6,7 @@ import {
   expandBuildingPlanSchema,
 } from 'form0-core';
 import { PhonePlanView, pictureShift } from '../src/building-plan/phone-plan-view.js';
+import { frontLayout } from '../src/building-plan/front-layout.js';
 import { insetInside } from '../src/building-plan/inset-inside.js';
 
 const place = (point, { panOffset, zoomLevel }) => ({
@@ -99,6 +100,18 @@ test('while a finger moves the view, the picture there is moves with it', (t) =>
   assert.equal(drawings.length, 2);
   assert.equal(drawings[1].shapes, drawings[0].shapes);
   assert.deepEqual(drawings[1].shift, { scale: 1, x: 30, y: 0 });
+});
+
+test('Front stands clear of what lies over it, without its map on a low plan', () => {
+  const high = frontLayout({ whole: true, height: 640 });
+  assert.equal(high.heights, 'left');
+  // The map over the buttons, the wall's lengths over the map.
+  assert.ok(high.map.bottom >= 12 + 42 && high.margin.bottom >= high.map.bottom + 84);
+  const low = frontLayout({ whole: true, height: 460 });
+  assert.equal(low.map, null);
+  assert.ok(low.margin.bottom < high.margin.bottom);
+  const strip = frontLayout({ whole: false, height: 200 });
+  assert.deepEqual([strip.lengths, strip.map], [false, null]);
 });
 
 test("the phone's bar counts only where the app doesn't keep clear of it", () => {

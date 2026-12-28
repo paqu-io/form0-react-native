@@ -110,9 +110,11 @@ export function Refusal({ messages, index, view }) {
  * @param {{ canUndo: boolean, canRedo: boolean, undo: () => void, redo: () => void } | null}
  *   props.history null where nothing is edited
  * @param {React.ReactNode} props.issues the plan's issues, between Redo and Fit
+ * @param {boolean} props.onFront a wall's front is shown, not the plan
  * @param {number} props.bottom how far from the bottom they stand
  */
-export function PlanOver({ view, messages, history, issues, bottom }) {
+export function PlanOver({ view, messages, history, issues, onFront, bottom }) {
+  const fit = planText(onFront ? 'plan.zoom.fitFront' : 'plan.zoom.fit');
   return (
     <View
       pointerEvents="box-none"
@@ -139,7 +141,7 @@ export function PlanOver({ view, messages, history, issues, bottom }) {
         <View pointerEvents="box-none" style={{ flex: 1, alignItems: 'center' }}>
           {issues}
         </View>
-        <OverButton icon={Maximize2} label={planText('plan.zoom.fit')} onPress={() => view.fit()} />
+        <OverButton icon={Maximize2} label={fit} onPress={() => view.fit()} />
       </View>
     </View>
   );
@@ -163,16 +165,13 @@ export function RefusalOverFields({ view, messages, strip, typing }) {
   );
 }
 
-/** Says that the plan above an entry is to look at. */
-export function ViewOnly({ top }) {
+/** Says that the plan above an entry's fields is to look at. */
+export function ViewOnly() {
   const { theme } = useTheme();
   return (
     <View
       pointerEvents="none"
       style={{
-        position: 'absolute',
-        left: EDGE,
-        top,
         flexDirection: 'row',
         alignItems: 'center',
         gap: 5,

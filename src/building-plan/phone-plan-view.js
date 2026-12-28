@@ -108,8 +108,10 @@ export class PhonePlanView extends PlanView {
 
   draw() {
     const { drawnFor } = this;
-    // Fingers move the view, or it glides: nothing on the plan changes.
-    const moves = this.movesPicture && (this.isPanning || this.viewMotion);
+    // Fingers move the view, or it glides: nothing on the plan changes. Front, a few shapes, is
+    // drawn each time.
+    const onPlan = this.movesPicture && !this.frontShown();
+    const moves = onPlan && (this.isPanning || this.viewMotion);
     if (moves && drawnFor && Date.now() - drawnFor.time < PICTURE_MS) {
       this.showDrawing?.({ ...drawnFor.drawing, shift: pictureShift(drawnFor, this) });
       return;

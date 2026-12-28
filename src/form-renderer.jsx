@@ -1691,6 +1691,8 @@ function FormRendererContent({
       validationFocus,
       buildingPlanFocusPath,
       buildingPlanFocusIssue,
+      // Opened from Front: on Front, if it has it.
+      buildingPlanOnFront = false,
       // A floor's or a room's fields first, its plan behind them.
       planRaised = false,
     }) => {
@@ -1754,6 +1756,7 @@ function FormRendererContent({
           evaluationValues: controller.buildingPlan?.evaluationValues || frozenParentValues,
           focusPath: buildingPlanFocusPath,
           focusIssue: buildingPlanFocusIssue,
+          onFront: buildingPlanOnFront,
         };
       }
 
@@ -4750,7 +4753,10 @@ function RepeatableEditorScreen({
     };
   };
   // The next entry towards a row, which opens the rest (`use-way-to-row.js`); answers its path.
-  const openPlanRow = (indexPath, { raised = false, fieldName = null } = {}) => {
+  const openPlanRow = (
+    indexPath,
+    { raised = false, fieldName = null, onFront = false } = {}
+  ) => {
     const { path, focusPath, focusIssue } = screen.buildingPlan;
     const wanted = planRowAt(indexPath);
     const step = wanted && nextEntryStep(path, wanted.path);
@@ -4767,6 +4773,7 @@ function RepeatableEditorScreen({
         instanceId: target.row.id,
         mode: 'edit',
         draft: target.row,
+        buildingPlanOnFront: onFront,
         ...(step.more
           ? { buildingPlanFocusPath: indexPath, buildingPlanFocusIssue: issue }
           : { planRaised: raised, ...(issue ? { validationFocus: issue } : {}) }),

@@ -5,6 +5,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { BuildingPlanCanvasController, settleBuildingPlanQuestions } from 'form0-core';
+import { opensOnFront } from 'form0-core/building-plan/canvas/internals';
 import { useTheme } from '../theme-context.jsx';
 import { PhonePlanView } from './phone-plan-view.js';
 import { usePlanLayers } from './plan-layers.jsx';
@@ -39,6 +40,7 @@ const NOTHING = Object.freeze({
   messages: Object.freeze({ messages: Object.freeze([]), index: 0 }),
   status: Object.freeze({ hintKey: null, hintParams: null }),
   problems: Object.freeze([]),
+  front: Object.freeze({ available: false, shown: false, wall: '', index: 0, total: 0 }),
   lengthField: null,
 });
 
@@ -56,6 +58,8 @@ const fieldAnywhere = (field) => field && { ...field, x: 0, y: 0 };
  * @param {boolean} [options.picks] a tap selects even then
  * @param {boolean} [options.active] its screen is the one on top
  * @param {boolean} [options.waits] it isn't seen yet, so it isn't made yet
+ * @param {boolean} [options.startsOnFront] on Front first, where there is one; a wall beam's and a
+ *   band's are anyway
  * @param {(indexPath: object[]) => void} [options.onFocusRow] opens a row
  * @param {Function} [options.onMessageBox] asks a question
  * @returns {{ view: PhonePlanView | null, controller: object | null, lessMotion: () => boolean } &
@@ -130,10 +134,11 @@ export function usePlanView(options) {
           return same ? current : { ...current, [name]: next };
         })
       );
-    const names = ['panel', 'selection', 'floors', 'messages', 'status', 'problems'];
+    const names = ['panel', 'selection', 'floors', 'messages', 'status', 'problems', 'front'];
     names.forEach((name) => hear(name));
     hear('lengthField', fieldAnywhere);
     view.start();
+    if (host.current.startsOnFront || opensOnFront(element)) view.showFront();
     // What a screen under another one missed is taken over once it is shown again.
     const made = { controller, view, behind: false };
     made.sync = () => {

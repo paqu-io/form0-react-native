@@ -5,7 +5,7 @@
  * A length typed on the plan and a plan question take the panel's place.
  */
 import React, { useEffect, useImperativeHandle, useMemo, useRef } from 'react';
-import { Animated, PixelRatio, Pressable, View } from 'react-native';
+import { Animated, Pressable, View } from 'react-native';
 import { buildingPlanEntryElement } from 'form0-core';
 import { planText } from 'form0-core/building-plan/canvas';
 import { endTyping } from '../keyboard-dismiss.js';
@@ -15,14 +15,15 @@ import { PlanDrawing } from './plan-drawing.jsx';
 import { planFingers } from './plan-fingers.js';
 import { historyOf } from './plan-history.js';
 import { PlanIssueCount, PlanIssueSheet } from './plan-issue-list.jsx';
-import { EDGE_OVER_PLAN, PlanOver, RefusalOverFields, ViewOnly } from './plan-over.jsx';
+import { PlanOver, RefusalOverFields } from './plan-over.jsx';
 import { PANEL_HEIGHT, PlanPanel, SheetHandle, sheetSurface } from './plan-panel.jsx';
-import { PlanShow } from './plan-show.jsx';
+import { PlanTop, usePlanNote } from './plan-top.jsx';
 import { PlanTyping, TYPING_HEIGHT } from './plan-typing.jsx';
 import { useEditorIssues } from './use-editor-issues.js';
 import { useEditorLayout } from './use-editor-layout.js';
 import { useKeyboardLift } from './use-keyboard-lift.js';
 import { useKeyboardTop } from './use-keyboard-top.js';
+import { usePlanFrame } from './use-plan-frame.js';
 import { usePlanQuestion } from './use-plan-question.js';
 import { usePlanView } from './use-plan-view.js';
 import { useLanding, useWayToRow } from './use-way-to-row.js';
@@ -32,7 +33,7 @@ import { useLanding, useWayToRow } from './use-way-to-row.js';
  * @param {{ current: object | null }} props.api what the entry's screen asks of it: `raise(then)`,
  *   the fields in sight, then `then()`; `back()`, one step back, false when there was none;
  *   `showIssues()`, the list of the plan's issues; `showRow(path)`, a row's element on the plan
- * @param {object} props.context the entry's `{ editor, meta, path, scopeId, focusPath }`
+ * @param {object} props.context the entry's `{ editor, meta, path, scopeId, focusPath, onFront }`
  * @param {object} props.row the entry's row (`editor.resolveRow`)
  * @param {boolean} props.readOnly
  * @param {boolean} props.active its screen is the one on top
@@ -42,8 +43,9 @@ import { useLanding, useWayToRow } from './use-way-to-row.js';
  * @param {object[]} props.issues why the entry's own edit was refused
  * @param {boolean} props.refusedInField a field says it too
  * @param {Function} props.onMessageBox asks a question
- * @param {(path: object[], options?: { raised?: boolean, fieldName?: string | null }) =>
- *   object[] | null} props.onOpenRow as `useWayToRow`'s; `fieldName`: the field to go to in it
+ * @param {(path: object[], options?: { raised?: boolean, fieldName?: string | null,
+ *   onFront?: boolean }) => object[] | null} props.onOpenRow as `useWayToRow`'s; `fieldName`: the
+ *   field to go to in it
  * @param {(fieldName: string) => void} props.onFocusField goes to a field of the entry's own
  * @param {(path: object[]) => void} props.onRemoveRow
  * @param {(sheet: object | null) => React.ReactNode} props.renderFields `sheet`: what the list of
@@ -68,16 +70,20 @@ export function PlanEditor(props) {
     picks: edits,
     active,
     waits: !seen,
-    onFocusRow: (path) => openRow(path),
+    startsOnFront: context.onFront,
+    onFocusRow: (path) => openFrom(path),
     onMessageBox,
   });
   const { view, panel, selection, floors, messages, status, lengthField, lessMotion } = plan;
+  const { front } = plan;
+  // From Front, an entry opens on Front.
+  const openFrom = (path, options) => openRow(path, { ...options, onFront: front.shown });
   const typing = Boolean(lengthField) && !question;
 
   const ofElement = Boolean(panel) && !panel.actions.some(({ id }) => id === 'select');
   const openDetails =
     ofElement && panel.actions.some(({ id }) => id === 'details')
-      ? () => selection?.path && openRow(selection.path, { raised: true })
+      ? () => selection?.path && openFrom(selection.path, { raised: true })
       : null;
 
   const keyboardTop = useKeyboardTop();
@@ -107,7 +113,6 @@ export function PlanEditor(props) {
       : edits && raised
         ? planHeight - strip
         : 0;
-  useEffect(() => void view?.cover(Math.max(0, Math.round(covered))), [view, covered]);
   useEffect(() => {
     if (question) endTyping();
   }, [question]);
@@ -115,9 +120,8 @@ export function PlanEditor(props) {
   usePlanQuestion(plan, question, cardTop == null ? null : Math.max(0, planHeight - cardTop));
 
   const width = place?.width;
-  useEffect(() => {
-    if (view && width > 0 && planHeight > 0) view.setSize(width, planHeight, PixelRatio.get());
-  }, [view, width, planHeight]);
+  usePlanFrame({ view, width, height: planHeight, covered, whole: edits && !raised });
+  const note = usePlanNote();
   // The entry's own refusals show on its plan, with the plan's, and go with the next edit.
   const showsIssues = useRef(false);
   useEffect(() => {
@@ -159,7 +163,7 @@ export function PlanEditor(props) {
     if (view.runAction(id)) return;
     if (id === 'details' && !ofElement) sheet.raise();
     else if (id === 'details') openDetails?.();
-    else if (id === 'open' && selection?.path) openRow(selection.path);
+    else if (id === 'open' && selection?.path) openFrom(selection.path);
     else if (id === 'remove' && selection?.path) onRemoveRow(selection.path);
   };
 
@@ -209,16 +213,21 @@ export function PlanEditor(props) {
             messages={raised || typing ? null : messages}
             history={historyOf(context, view, readOnly)}
             issues={<PlanIssueCount count={found.count} onPress={found.show} />}
+            onFront={front.shown}
             bottom={PANEL_HEIGHT + inset}
           />
           {raised ? null : (
-            <View style={{ position: 'absolute', top: EDGE_OVER_PLAN, right: EDGE_OVER_PLAN }}>
-              <PlanShow below={floors.below} inEntry={Boolean(roomId)} />
-            </View>
+            <PlanTop
+              view={view}
+              front={front}
+              show={{ below: floors.below, inEntry: Boolean(roomId) }}
+              note={note}
+            />
           )}
           <PlanPanel
             panel={panel}
             onAction={act}
+            onWaits={front.shown ? () => note[1](planText('plan.view.toolsInFront')) : null}
             onClose={() => view.stepBack()}
             onRaise={openDetails || (() => sheet.raise())}
             pull={sheet.pull}
@@ -239,7 +248,9 @@ export function PlanEditor(props) {
           />
         </View>
       ) : null}
-      {!edits && !refusal ? <ViewOnly top={strip - 38} /> : null}
+      {edits ? null : (
+        <PlanTop view={view} front={front} show={null} saysViewOnly={!refusal} note={note} />
+      )}
       {!edits || sheet.there ? (
         <Animated.View
           pointerEvents={question ? 'none' : 'box-none'}

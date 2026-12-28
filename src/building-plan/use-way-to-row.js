@@ -5,8 +5,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
  * opens too, one after the other, and closing them steps back through each. An entry passed on the
  * way isn't seen until then: its plan and its fields wait.
  * @param {object} options
- * @param {{ path: object[], focusPath?: object[] }} options.context the entry's; `focusPath`: the
- *   row it is passed for
+ * @param {{ path: object[], focusPath?: object[], onFront?: boolean }} options.context the entry's;
+ *   `focusPath`: the row it is passed for; `onFront`: opened from Front, as each on the way is
  * @param {boolean} options.active its screen is the one on top
  * @param {(path: object[], options?: object) => object[] | null} options.onOpenRow opens the next
  *   entry towards a row and answers that one's path
@@ -14,7 +14,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
  *   below that was opened last, for `useLanding`
  */
 export function useWayToRow({ context, active, onOpenRow }) {
-  const { path, focusPath } = context;
+  const { path, focusPath, onFront } = context;
   const passes = focusPath?.length > path.length;
   const [seen, setSeen] = useState(!passes);
   const [landing, setLanding] = useState(null);
@@ -28,7 +28,7 @@ export function useWayToRow({ context, active, onOpenRow }) {
   useLayoutEffect(() => {
     if (!passes || went.current) return;
     went.current = true;
-    if (!openRow(focusPath)) setSeen(true);
+    if (!openRow(focusPath, { onFront })) setSeen(true);
   }, []);
   const covered = useRef(false);
   useEffect(() => {

@@ -84,7 +84,7 @@ export function SheetHandle({ pull, onLower }) {
   );
 }
 
-function ActionCell({ action, onPress }) {
+function ActionCell({ action, onPress, onWaits }) {
   const { theme } = useTheme();
   const { id, label, on, disabled } = action;
   const Icon = ACTION_ICONS[id];
@@ -98,8 +98,8 @@ function ActionCell({ action, onPress }) {
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled, selected: on }}
-      disabled={disabled}
-      onPress={() => onPress(id)}
+      disabled={disabled && !onWaits}
+      onPress={() => (disabled ? onWaits() : onPress(id))}
       style={({ pressed }) => ({
         flexGrow: 1,
         minWidth: 58,
@@ -110,7 +110,7 @@ function ActionCell({ action, onPress }) {
         borderRadius: 10,
         backgroundColor: on
           ? theme.color.primarySoft || theme.color.section
-          : pressed
+          : pressed && !disabled
             ? theme.color.fillPress || theme.color.section
             : 'transparent',
       })}
@@ -128,12 +128,13 @@ function ActionCell({ action, onPress }) {
  * @param {{ title: string, facts: string[], hint: string | null, actions: object[],
  *   closes: boolean } | null} props.panel
  * @param {(id: string) => void} props.onAction
+ * @param {(() => void) | null} [props.onWaits] says why the disabled ones wait
  * @param {() => void} props.onClose
  * @param {() => void} props.onRaise
  * @param {object} props.pull the pan handlers that pull the sheet up
  * @param {number} props.inset the phone's own bar under it
  */
-export function PlanPanel({ panel, onAction, onClose, onRaise, pull, inset }) {
+export function PlanPanel({ panel, onAction, onWaits = null, onClose, onRaise, pull, inset }) {
   const { theme } = useTheme();
   const { title = '', facts = [], hint = null, actions = [], closes = false } = panel || {};
   const said = [...facts, hint].filter(Boolean).join(' · ');
@@ -189,7 +190,7 @@ export function PlanPanel({ panel, onAction, onClose, onRaise, pull, inset }) {
         contentContainerStyle={{ flexGrow: 1, gap: 2, paddingHorizontal: 8 }}
       >
         {actions.map((action) => (
-          <ActionCell key={action.id} action={action} onPress={onAction} />
+          <ActionCell key={action.id} action={action} onPress={onAction} onWaits={onWaits} />
         ))}
       </ScrollView>
     </View>

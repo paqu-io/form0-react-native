@@ -1,0 +1,30 @@
+/**
+ * How Front, a wall seen from inside its room, stands on a phone's plan (core's `setFrontLayout`):
+ * clear of what lies over it. The heights are on the left only, or the wall is drawn too small.
+ */
+
+// Under the switch and the wall's name; over the buttons and the small map (`plan-top.jsx`,
+// `plan-over.jsx`).
+const TOP = 116;
+const MAP_LEFT = 12;
+const MAP_BOTTOM = 66;
+const OVER_MAP = 240;
+// On a plan this low the wall needs the map's room.
+const LOW = 520;
+const OVER_BUTTONS = 152;
+
+/**
+ * @param {{ whole: boolean, height: number }} options `whole`: the plan of a room's entry, `height`
+ *   points high; else the strip of it over an entry's fields, too low for lengths
+ */
+export function frontLayout({ whole, height }) {
+  if (!whole)
+    return { margin: { left: 20, right: 20, top: 60, bottom: 14 }, lengths: false, map: null };
+  const map = height >= LOW ? { left: MAP_LEFT, bottom: MAP_BOTTOM } : null;
+  return {
+    margin: { left: 14, right: 20, top: TOP, bottom: map ? OVER_MAP : OVER_BUTTONS },
+    lengths: true,
+    heights: 'left',
+    map,
+  };
+}

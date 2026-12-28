@@ -1,0 +1,78 @@
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, expect, it } from 'vitest';
+import { listRows, oneRoom, openFloor } from './fixtures/building-plan-one-room.jsx';
+
+// Front on the phone (2026-12-27): a wall seen from inside its room in the plan's place, from the
+// switch at the plan's top left. What a finger does on it is core's, tested there.
+
+const NOT_HERE = /^Front: open a room's or a wall's entry/;
+
+/** The switch's two of the screen on top; its role, a radio, is not a DOM role in this adapter. */
+const choice = (name) => screen.getAllByLabelText(name, { exact: true }).at(-1);
+const last = (name) => screen.getAllByRole('button', { name, exact: true }).at(-1);
+/** Front, once the plan is there to have it. */
+const showFront = () =>
+  waitFor(() => {
+    fireEvent.click(choice('Front'));
+    expect(screen.getByLabelText('Next wall')).toBeTruthy();
+  });
+/** The wall line: "W1 · 1 of 4". */
+const line = (text) =>
+  screen.findAllByLabelText(new RegExp(`^Front view of ${text}$`)).then((all) => all.at(-1));
+
+async function openRoom(FormRenderer) {
+  await openFloor(FormRenderer, oneRoom({ band: true }));
+  fireEvent.click(last('Show the fields'));
+  const rooms = (await screen.findByText('Rooms', { exact: true })).closest('div').parentElement;
+  fireEvent.click(within(rooms).getByRole('button', { name: 'View', exact: true }));
+  fireEvent.click((await listRows('Rooms'))[0]);
+  // The floor's own switch is under its fields.
+  await waitFor(() => expect(screen.getAllByLabelText('Front', { exact: true })).toHaveLength(1));
+}
+
+export function runBuildingPlanFrontTests(FormRenderer) {
+  afterEach(cleanup);
+
+  it('Native says on a floor where Front works, and stays on the plan', async () => {
+    await openFloor(FormRenderer, oneRoom());
+    fireEvent.click(choice('Front'));
+    expect(await screen.findByText(NOT_HERE)).toBeTruthy();
+    expect(screen.queryAllByLabelText('Next wall')).toHaveLength(0);
+    fireEvent.click(choice('Plan'));
+    expect(screen.queryAllByText(NOT_HERE)).toHaveLength(0);
+  });
+
+  it('Native steps through a room’s walls on Front, and edits nothing there', async () => {
+    await openRoom(FormRenderer);
+    await showFront();
+    expect(await line('W1, 1 of 4')).toBeTruthy();
+    fireEvent.click(last('Next wall'));
+    expect(await line('W2, 2 of 4')).toBeTruthy();
+    fireEvent.click(last('Previous wall'));
+    fireEvent.click(last('Previous wall'));
+    expect(await line('W4, 4 of 4')).toBeTruthy();
+    // What waits says why.
+    fireEvent.click(last('Split'));
+    expect(await screen.findByText('Switch to Plan to edit')).toBeTruthy();
+    fireEvent.click(last('Show on the plan'));
+    expect(await screen.findByText('Front always shows bands, beams and lengths')).toBeTruthy();
+    fireEvent.click(choice('Plan'));
+    await waitFor(() => expect(screen.queryAllByLabelText('Next wall')).toHaveLength(0));
+  });
+
+  it('Native opens a wall’s entry from Front, and comes back to that wall', async () => {
+    await openRoom(FormRenderer);
+    const viewOnly = () => screen.queryAllByText('View only', { exact: true });
+    await showFront();
+    await line('W1, 1 of 4');
+    fireEvent.click(last('Next wall'));
+    await line('W2, 2 of 4');
+    fireEvent.click(last('Details'));
+    // Its fields, the switch in the strip of the plan over them.
+    await waitFor(() => expect(viewOnly()).toHaveLength(1));
+    expect(screen.getAllByLabelText('Front', { exact: true })).toHaveLength(2);
+    fireEvent.click(screen.getAllByText('Cancel', { exact: true }).at(-1));
+    await waitFor(() => expect(viewOnly()).toHaveLength(0));
+    expect(await line('W2, 2 of 4')).toBeTruthy();
+  });
+}

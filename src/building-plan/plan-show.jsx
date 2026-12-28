@@ -60,16 +60,18 @@ function LayerSwitch({ item, onToggle }) {
 }
 
 /**
- * @param {{ below: string | null, inEntry: boolean }} props `below`: the name of the floor under
- *   the one shown; `inEntry`: a room is open, not a floor
+ * @param {{ below: string | null, inEntry: boolean, onWaits?: (() => void) | null }} props
+ *   `below`: the name of the floor under the one shown; `inEntry`: a room is open, not a floor;
+ *   `onWaits`: it has nothing to choose now, and this says why
  */
-export function PlanShow({ below, inEntry }) {
+export function PlanShow({ below, inEntry, onWaits = null }) {
   const { theme } = useTheme();
   const inset = useBottomInset();
   const { layers, setLayer } = usePlanLayers();
   const [open, setOpen] = useState(false);
   const items = planShowItems({ layers, below, inEntry });
-  const someOff = planHidesSome(items);
+  const someOff = !onWaits && planHidesSome(items);
+  const ink = onWaits ? theme.color.borderStrong || theme.color.border : theme.color.foreground;
   const title = planText('plan.show.title');
   const close = () => setOpen(false);
   return (
@@ -77,8 +79,8 @@ export function PlanShow({ below, inEntry }) {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={someOff ? `${title} · ${planText('plan.show.someOff')}` : title}
-        accessibilityState={{ expanded: open }}
-        onPress={() => setOpen(true)}
+        accessibilityState={{ expanded: open, disabled: Boolean(onWaits) }}
+        onPress={onWaits || (() => setOpen(true))}
         hitSlop={4}
         style={({ pressed }) => [
           floating(theme),
@@ -89,11 +91,11 @@ export function PlanShow({ below, inEntry }) {
             alignItems: 'center',
             gap: 7,
           },
-          pressed && { backgroundColor: theme.color.fillPress || theme.color.section },
+          pressed && !onWaits && { backgroundColor: theme.color.fillPress || theme.color.section },
         ]}
       >
-        <Layers size={18} strokeWidth={2} color={theme.color.foreground} />
-        <Text style={{ color: theme.color.foreground, fontSize: 15, fontWeight: '600' }}>
+        <Layers size={18} strokeWidth={2} color={ink} />
+        <Text style={{ color: ink, fontSize: 15, fontWeight: '600' }}>
           {planText('plan.show.button')}
         </Text>
         {someOff ? (
