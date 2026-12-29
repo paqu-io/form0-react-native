@@ -79,11 +79,12 @@ test('inputs are ordered as they appear on screen', () => {
   assert.equal(adjacentName(order, 'missing', 1), null);
 });
 
-test('the keyboard top on Android comes from its height, not from screenY', () => {
+test('the keyboard top on Android comes from its height, the window without the bars', () => {
   // Measured on an Android phone: screen 914, window 844 (status bar 46 and gesture bar 24
   // outside it), keyboard 341 tall reported at screenY 549.
   const end = { height: 340.95, screenY: 549.33 };
-  const top = keyboardTopInWindow({ platform: 'android', end, windowHeight: 844.19 });
+  const clearOfBars = { windowHeight: 844.19, screenHeight: 914.29 };
+  const top = keyboardTopInWindow({ platform: 'android', end, ...clearOfBars });
   assert.equal(Math.round(top), 503);
   // The form's scroll view ran from 63 to 728 in the window: 224 of it is covered, not 178.
   assert.equal(keyboardOverlap({ y: 63.24, height: 664.38 }, top), 224);

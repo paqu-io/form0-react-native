@@ -1,5 +1,14 @@
-import { Dimensions, Keyboard, Platform } from 'react-native';
+import { Dimensions, Keyboard, NativeModules, Platform, StatusBar } from 'react-native';
 import { keyboardTopInWindow } from './keyboard-layout.js';
+
+/** What React Native says of the app; undefined where it says nothing. */
+function isEdgeToEdge() {
+  try {
+    return NativeModules.DeviceInfo?.getConstants?.()?.isEdgeToEdge ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /**
  * Where the keyboard an event tells of has its top, in window coordinates; Infinity for none, also
@@ -13,6 +22,9 @@ function keyboardTopOf(event) {
     end: event?.endCoordinates || {},
     windowHeight,
     screenHeight: Dimensions.get('screen')?.height,
+    statusBar: StatusBar?.currentHeight ?? 0,
+    reactNative: Platform.constants?.reactNativeVersion?.minor,
+    edgeToEdge: isEdgeToEdge(),
   });
   return top < windowHeight ? top : Infinity;
 }

@@ -18,7 +18,7 @@ import React, {
 import { Platform, ScrollView } from 'react-native';
 import { BASE_BOTTOM_PADDING, KEYBOARD_DISMISS_MODE } from '../keyboard-aware-scroll.jsx';
 import { onEndTyping } from '../keyboard-dismiss.js';
-import { lastKeyboardTop, listenToKeyboard } from '../keyboard-top.js';
+import { listenToKeyboard } from '../keyboard-top.js';
 import { pulledPastTop } from '../sheet-drag.js';
 import { listEnd } from './sheet-pull.js';
 
@@ -52,10 +52,11 @@ export function SheetList(props) {
 
   useEffect(() => keyboard.subscribe(refresh), [keyboard]);
   useEffect(() => {
-    state.expects = () => sheet.overlapAt(lastKeyboardTop());
+    // Not by where the list is measured: it moves with its sheet.
+    state.covers = (top) => sheet.overlapAt(top);
     const stops = [
       listenToKeyboard({
-        show: (top) => keyboard.setKeyboard(true, sheet.overlapAt(top)),
+        show: (top) => keyboard.setKeyboard(true, sheet.overlapAt(top), top),
         hide: keyboard.gone,
       }),
       onEndTyping(keyboard.leave),

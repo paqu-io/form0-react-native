@@ -3,26 +3,53 @@
 //
 // All rectangles are window coordinates as returned by `measureInWindow`: { y, height }.
 
+// A phone's own bars take less than this together: a window shorter than the screen by more shares
+// it with another app.
+const BARS_AT_MOST = 160;
+// The tallest bar at the bottom of a screen, a tablet's.
+const BAR_AT_MOST = 96;
+
 /**
  * The keyboard's top edge in window coordinates (those of `measureInWindow`).
  *
- * Android reports `screenY` from the top of the screen, and a `height` without the phone's own bar
- * at the bottom. Where the window keeps clear of the phone's bars the two do not line up (a
- * Pixel-sized phone: screenY 549, while the keyboard starts at 503 in the window, 46 lower being
- * the status bar): the keyboard then ends at the window's bottom, so its top is the window height
- * minus its height. Where the window is the whole screen (edge to edge, as from Android 16),
- * `screenY` is in its coordinates, and the height is short by the phone's bar. iOS reports
- * `screenY` in the window's coordinates, which is used as is.
- * @param {{platform: string, end: {height?: number, screenY?: number}, windowHeight: number,
- *   screenHeight?: number}} params
+ * Android tells its `screenY` from the top of the screen, and a `height` without the phone's own
+ * bar at the bottom. What the window's coordinates start from depends on React Native: under the
+ * status bar up to 0.85; from 0.86 there too, or at the window's own top in an app that is edge to
+ * edge. The window's height leaves out the phone's bars from 0.86, unless the app is edge to edge;
+ * before, it depends on the phone, and `screenY` is used instead. An app that shares the screen
+ * with another can't tell where on it it is: there the keyboard ends at the window's bottom.
+ *
+ * iOS tells `screenY` in the window's coordinates, which is used as is.
+ * @param {object} params
+ * @param {string} params.platform
+ * @param {{ height?: number, screenY?: number }} params.end
+ * @param {number} params.windowHeight
+ * @param {number} [params.screenHeight]
+ * @param {number} [params.statusBar] its height
+ * @param {number} [params.reactNative] the minor version, 85 for 0.85
+ * @param {boolean} [params.edgeToEdge] what React Native says of the app
  * @returns {number} Infinity when no keyboard is shown
  */
-export function keyboardTopInWindow({ platform, end = {}, windowHeight, screenHeight }) {
+export function keyboardTopInWindow({
+  platform,
+  end = {},
+  windowHeight,
+  screenHeight = windowHeight,
+  statusBar = 0,
+  reactNative = Infinity,
+  edgeToEdge = Math.abs(screenHeight - windowHeight) < 1,
+}) {
+  const { screenY } = end;
   const height = Number(end.height);
   if (!(height > 0)) return Infinity;
-  const told = Number.isFinite(end.screenY) && end.screenY > 0;
-  const keepsClear = platform === 'android' && !(Math.abs(screenHeight - windowHeight) < 1);
-  return told && !keepsClear ? end.screenY : windowHeight - height;
+  const fromBottom = windowHeight - height;
+  if (!(Number.isFinite(screenY) && screenY > 0)) return fromBottom;
+  if (platform !== 'android') return screenY;
+  if (reactNative < 86)
+    return screenHeight - windowHeight > BARS_AT_MOST ? fromBottom : screenY - statusBar;
+  if (!edgeToEdge) return fromBottom;
+  const bar = screenHeight - screenY - height;
+  return bar > 0 && bar <= BAR_AT_MOST ? fromBottom - bar : fromBottom;
 }
 
 /**
@@ -39,6 +66,17 @@ export function keyboardOverlap(viewport, keyboardTop) {
   if (!viewport || !Number.isFinite(keyboardTop)) return 0;
   return Math.max(0, Math.round(viewport.y + viewport.height - keyboardTop));
 }
+
+/**
+ * Where the keyboard's bar stands, from the form's top: on the keyboard, or at the form's end where
+ * that is higher.
+ * @param {{y: number, height: number}} form its part of the window
+ * @param {number} keyboardTop
+ * @param {number} barHeight
+ * @returns {number}
+ */
+export const barTopInForm = (form, keyboardTop, barHeight) =>
+  Math.min(keyboardTop - form.y, form.height) - barHeight;
 
 /**
  * Scroll change (positive scrolls the content up) that shows `target` between the top of the

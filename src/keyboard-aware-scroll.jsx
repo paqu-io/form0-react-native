@@ -14,23 +14,17 @@ import {
   Platform,
   ScrollView,
   TextInput,
-  UIManager,
   View,
-  findNodeHandle,
 } from 'react-native';
-import {
-  adjacentName,
-  keyboardOverlap,
-  keyboardScrollDelta,
-  orderByPosition,
-} from './keyboard-layout.js';
+import { adjacentName, keyboardScrollDelta, orderByPosition } from './keyboard-layout.js';
 import { afterKeyboardCloses, endTyping } from './keyboard-dismiss.js';
 import { KEYBOARD_TOOLBAR_HEIGHT, KeyboardToolbar } from './keyboard-toolbar.jsx';
-import { listenToKeyboard } from './keyboard-top.js';
+import { lastKeyboardTop } from './keyboard-top.js';
+import { measureInWindow } from './measure-in-window.js';
+import { useCoveredForm } from './use-covered-form.js';
 
 export const KEYBOARD_DISMISS_MODE = Platform.OS === 'ios' ? 'interactive' : 'on-drag';
 export const BASE_BOTTOM_PADDING = 32;
-const MEASURE_TIMEOUT_MS = 500;
 // After navigation focuses a field, the keyboard's own reveal places it. When no reveal has
 // happened by then (no keyboard shows, or the field was already focused), scroll anyway.
 const FOCUS_REVEAL_FALLBACK_MS = 800;
@@ -39,32 +33,9 @@ const FOCUS_REVEAL_FALLBACK_MS = 800;
 // keyboard), the bar is withdrawn.
 const ANTICIPATION_TIMEOUT_MS = 700;
 const TOOLBAR_SLIDE_MS = 280;
-
-// Window rectangle of a host component, a native tag, or null.
-function measureInWindow(target) {
-  if (!target) return Promise.resolve(null);
-  return new Promise((resolve) => {
-    const timer = setTimeout(() => resolve(null), MEASURE_TIMEOUT_MS);
-    const done = (x, y, width, height) => {
-      clearTimeout(timer);
-      resolve(Number.isFinite(y) && Number.isFinite(height) ? { x, y, width, height } : null);
-    };
-    try {
-      if (typeof target.measureInWindow === 'function') {
-        target.measureInWindow(done);
-        return;
-      }
-      const handle = typeof target === 'number' ? target : findNodeHandle(target);
-      if (handle == null) {
-        done();
-        return;
-      }
-      UIManager.measureInWindow(handle, done);
-    } catch {
-      done();
-    }
-  });
-}
+// Android moves a list that gets shorter by itself, to the bare input at its end and so under the
+// bar. The field is looked at again once that has ended.
+const REVEAL_AGAIN_MS = 400;
 
 function createKeyboardController(optionsRef) {
   const scrollRef = { current: null };
@@ -81,19 +52,26 @@ function createKeyboardController(optionsRef) {
     anticipatedOverlap: 0,
     hasPrevious: false,
     hasNext: false,
+    // The keyboard's top in the window, and how much of the list one with its top there covers, the
+    // list being where it is or at `place`.
+    keyboardTop: Infinity,
+    covers: (_top, _place) => 0,
     // For a list on a sheet (`building-plan/sheet-list.jsx`): how much of it lies under the screen
-    // without a keyboard; how much one of a kind not seen yet is about to cover; whether the
-    // keyboard was put away here and the system hasn't said that it has gone; and, while the list
-    // goes back to its place, what to wait for.
+    // without a keyboard; whether the keyboard was put away here and the system hasn't said that it
+    // has gone; and, while the list goes back to its place, what to wait for.
     under: 0,
-    expects: () => 0,
     left: false,
     quiet: null,
   };
   const listeners = new Set();
   const notify = () => listeners.forEach((listener) => listener());
-  // The part of the form each kind of keyboard covered when it last opened.
-  const overlapByKind = new Map();
+  // Where each kind of keyboard had its top when it last opened.
+  const topByKind = new Map();
+  // Where the one about to open has it: as its kind had, or as the last one of any kind.
+  const expectedTop = () => {
+    const last = lastKeyboardTop();
+    return Number.isFinite(last) ? (topByKind.get(state.focusedKind) ?? last) : Infinity;
+  };
   let anticipationTimer = null;
   const stopAnticipating = () => {
     clearTimeout(anticipationTimer);
@@ -152,7 +130,7 @@ function createKeyboardController(optionsRef) {
       target: targetRect,
       input: inputRect,
       viewport,
-      overlap: state.keyboardVisible ? state.overlap : state.under,
+      overlap: state.keyboardVisible ? state.covers(state.keyboardTop, viewport) : state.under,
       toolbarHeight: state.toolbarHeight,
       offset: optionsRef.current.scrollOffset,
     });
@@ -202,7 +180,8 @@ function createKeyboardController(optionsRef) {
         return;
       }
       // The keyboard is about to open: show the bar where it ended last time.
-      const expected = overlapByKind.get(state.focusedKind) || state.expects();
+      const top = expectedTop();
+      const expected = state.covers(top);
       if (optionsRef.current.toolbar && state.focusedName && expected > 0) {
         clearTimeout(anticipationTimer);
         state.anticipatedOverlap = expected;
@@ -210,7 +189,7 @@ function createKeyboardController(optionsRef) {
           if (state.keyboardVisible) return;
           // Back before the system said that it had gone: it won't say that it is there.
           if (state.left) {
-            controller.setKeyboard(true, expected);
+            controller.setKeyboard(true, expected, top);
             return;
           }
           stopAnticipating();
@@ -258,12 +237,14 @@ function createKeyboardController(optionsRef) {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    setKeyboard(visible, overlap) {
+    /** `overlap`: how much of the list it covers; `top`: where its top is in the window. */
+    setKeyboard(visible, overlap, top = Infinity) {
       stopAnticipating();
       state.left = false;
       state.keyboardVisible = visible;
       state.overlap = visible ? overlap : 0;
-      if (visible && overlap > 0) overlapByKind.set(state.focusedKind, overlap);
+      state.keyboardTop = visible ? top : Infinity;
+      if (visible && Number.isFinite(top)) topByKind.set(state.focusedKind, top);
       if (!visible && !stillFocused(state.focusedInput)) {
         state.focusedName = null;
         state.focusedInput = null;
@@ -320,7 +301,7 @@ export function KeyboardFormScrollView({
   // Off while a plan question's sheet is open (G34): the canvas above it stays in place.
   scrollEnabled = true,
 }) {
-  const [view, setView] = useState({ visible: false, overlap: 0 });
+  const { covered, barAt, onLayout } = useCoveredForm(keyboard);
   // A new scroll view starts at its top.
   useLayoutEffect(() => {
     keyboard.state.scrollY = 0;
@@ -329,53 +310,26 @@ export function KeyboardFormScrollView({
 
   useEffect(() => keyboard.subscribe(refresh), [keyboard]);
 
-  // The scroll view's last measured rectangle: the bar is placed from it at once, then the
-  // rectangle is measured again in case the layout changed.
-  const lastViewport = useRef(null);
-
-  useEffect(() => {
-    let sequence = 0;
-    const apply = (overlap) => {
-      keyboard.setKeyboard(true, overlap);
-      setView((current) =>
-        current.visible && current.overlap === overlap ? current : { visible: true, overlap }
-      );
-    };
-    const show = (top) => {
-      const current = ++sequence;
-      const known = lastViewport.current ? keyboardOverlap(lastViewport.current, top) : null;
-      if (known != null) apply(known);
-      measureInWindow(keyboard.scrollRef.current).then((viewport) => {
-        if (current !== sequence || !viewport) return;
-        lastViewport.current = viewport;
-        const overlap = keyboardOverlap(viewport, top);
-        if (overlap !== known) apply(overlap);
-      });
-    };
-    const hide = () => {
-      sequence += 1;
-      keyboard.setKeyboard(false, 0);
-      setView({ visible: false, overlap: 0 });
-    };
-    return listenToKeyboard({ show, hide });
-  }, [keyboard]);
-
   // Once the bottom padding for the keyboard is laid out, bring the focused field into view.
   useEffect(() => {
-    if (!view.visible) return undefined;
+    if (!covered.visible) return undefined;
     const frame = requestAnimationFrame(() => keyboard.revealFocused());
-    return () => cancelAnimationFrame(frame);
-  }, [view.visible, view.overlap, keyboard]);
+    const again = setTimeout(() => keyboard.revealFocused(), REVEAL_AGAIN_MS);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(again);
+    };
+  }, [covered.visible, covered.overlap, keyboard]);
 
   const toolbarShown = keyboard.state.toolbarHeight > 0;
   const bottomPadding =
-    BASE_BOTTOM_PADDING + view.overlap + (toolbarShown ? KEYBOARD_TOOLBAR_HEIGHT : 0);
+    BASE_BOTTOM_PADDING + covered.overlap + (toolbarShown ? KEYBOARD_TOOLBAR_HEIGHT : 0);
 
   // While the keyboard opens, the bar slides up with it to where it ended last time; once the
   // keyboard is reported, it sits on the keyboard's actual top.
   const anticipated = toolbarShown ? 0 : keyboard.state.anticipatedOverlap;
   const barShown = toolbarShown || anticipated > 0;
-  const barBottom = toolbarShown ? view.overlap : anticipated;
+  const barTop = toolbarShown ? covered.bar : barAt(anticipated);
   const barTranslate = useRef(new Animated.Value(0)).current;
   const barWasShown = useRef(false);
   useLayoutEffect(() => {
@@ -398,6 +352,7 @@ export function KeyboardFormScrollView({
       <ScrollView
         ref={keyboard.scrollRef}
         scrollEnabled={scrollEnabled}
+        onLayout={onLayout}
         onScroll={keyboard.onScroll}
         scrollEventThrottle={16}
         keyboardShouldPersistTaps="handled"
@@ -415,7 +370,7 @@ export function KeyboardFormScrollView({
       {barShown ? (
         <KeyboardToolbar
           keyboard={keyboard}
-          style={{ bottom: barBottom, transform: [{ translateY: barTranslate }] }}
+          style={{ top: barTop, transform: [{ translateY: barTranslate }] }}
         />
       ) : null}
     </View>
