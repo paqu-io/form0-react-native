@@ -75,6 +75,57 @@ test('several changes before a frame are drawn once', (t) => {
   assert.equal(drawings.length, 1);
 });
 
+test("after a drag's step longer than a frame, the next starts once JavaScript is free", (t) => {
+  const { view, run } = drawnPlan(t);
+  const idle = new Map();
+  let last = 0;
+  const own = [globalThis.requestIdleCallback, globalThis.cancelIdleCallback];
+  globalThis.requestIdleCallback = (callback) => (idle.set(++last, callback), last);
+  globalThis.cancelIdleCallback = (one) => idle.delete(one);
+  let now = 0;
+  t.mock.method(Date, 'now', () => now);
+  t.after(() => ([globalThis.requestIdleCallback, globalThis.cancelIdleCallback] = own));
+  const taken = [];
+  let stepMs = 5;
+  view.previewMove = ({ x }) => {
+    assert.ok(view.inFrame, 'it draws in the same frame');
+    taken.push(x);
+    now += stepMs;
+  };
+  const move = (x) => view.movePointer({ pointerId: 1, pointerType: 'touch', x, y: 0 });
+
+  // Steps shorter than a frame: one a frame, with the last move there is.
+  move(1);
+  move(2);
+  assert.equal(idle.size, 0);
+  run();
+  assert.deepEqual(taken, [2]);
+  stepMs = 40;
+  move(3);
+  assert.equal(idle.size, 0);
+  run();
+
+  // After a long one, not later than JavaScript is free, and once.
+  move(4);
+  move(5);
+  assert.equal(idle.size, 1);
+  [...idle.values()][0]();
+  assert.deepEqual(taken, [2, 3, 5]);
+  run();
+  assert.deepEqual([taken.length, idle.size], [3, 0]);
+
+  // The frame first, when that comes sooner: the other doesn't take the move again.
+  move(6);
+  run();
+  assert.deepEqual([taken.at(-1), idle.size], [6, 0]);
+
+  // Its screen closed, nothing is left to run.
+  move(7);
+  view.destroy();
+  run();
+  assert.deepEqual([taken.at(-1), idle.size], [6, 0]);
+});
+
 test('hidden under another screen, it draws nothing until it is shown again', (t) => {
   const { view, drawings, run } = drawnPlan(t);
   view.setShown(false);

@@ -11,6 +11,9 @@
 import { PlanView } from 'form0-core/building-plan/canvas';
 import { SvgContext } from './svg-context.js';
 
+// A screen's frame at 60 a second, in milliseconds.
+const FRAME_MS = 1000 / 60;
+
 // How long a moved picture stands in for a new drawing, in milliseconds: the grid and the names
 // catch up with the zoom this often.
 const PICTURE_MS = 180;
@@ -41,6 +44,8 @@ export class PhonePlanView extends PlanView {
     // A frame of its own runs now; the frame that waits to draw.
     this.inFrame = false;
     this.drawFrame = null;
+    // How long a drag's last step took, in milliseconds.
+    this.stepMs = 0;
     // The viewport of the picture there is, and when it was drawn.
     this.drawnFor = null;
     // Hidden under another screen, and with something new to draw.
@@ -54,18 +59,41 @@ export class PhonePlanView extends PlanView {
   releasePointer() {}
 
   nextFrame(callback) {
-    return requestAnimationFrame((time) => {
-      this.inFrame = true;
-      try {
-        callback(time);
-      } finally {
-        this.inFrame = false;
-      }
-    });
+    return requestAnimationFrame((time) => this.runFrame(() => callback(time)));
   }
 
-  cancelFrame(frame) {
-    cancelAnimationFrame(frame);
+  runFrame(callback) {
+    this.inFrame = true;
+    try {
+      callback();
+    } finally {
+      this.inFrame = false;
+    }
+  }
+
+  /**
+   * After a drag's step longer than a frame, the next one starts as soon as JavaScript is free,
+   * React's own work done: waiting for the screen's next frame as well made every step of a large
+   * plan up to 17 ms longer. The frame still starts it if it comes first.
+   */
+  nextStep(callback) {
+    const waits = { idle: null, frame: null };
+    const run = () => {
+      this.cancelFrame(waits);
+      const from = Date.now();
+      this.runFrame(callback);
+      this.stepMs = Date.now() - from;
+    };
+    if (this.stepMs > FRAME_MS && globalThis.requestIdleCallback)
+      waits.idle = requestIdleCallback(run);
+    waits.frame = requestAnimationFrame(run);
+    return waits;
+  }
+
+  /** `waits`: what `nextFrame` or `nextStep` returned. */
+  cancelFrame(waits) {
+    if (waits?.idle != null) cancelIdleCallback(waits.idle);
+    cancelAnimationFrame(waits?.frame ?? waits);
   }
 
   lessMotion() {
