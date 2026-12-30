@@ -241,8 +241,9 @@ function Note({ text, top, onPress }) {
 export function PlanTop({ view, front, view3d, show, saysViewOnly, note }) {
   const [said, say, unsay] = note;
   // Another view or another wall: what was said is about the one before. Not an effect, which would
-  // run after it is shown, and take back what a tap has just said.
-  useLayoutEffect(unsay, [front, view3d]);
+  // run after it is shown, and take back what a tap has just said; nor for 3D only coming to be
+  // available, as it does just after a floor opens.
+  useLayoutEffect(unsay, [front, view3d.shown]);
   return (
     <View
       pointerEvents="box-none"

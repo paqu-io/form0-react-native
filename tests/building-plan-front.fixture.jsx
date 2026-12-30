@@ -42,6 +42,20 @@ export function runBuildingPlanFrontTests(FormRenderer) {
     expect(screen.queryAllByText(NOT_HERE)).toHaveLength(0);
   });
 
+  it('Native keeps what Front says, tapped the moment the floor is shown', async () => {
+    // Before the plan has told whether there are rooms for 3D: that took the words back.
+    const watch = new MutationObserver(() => {
+      if (!screen.queryAllByLabelText('Front', { exact: true }).length) return;
+      watch.disconnect();
+      choice('Front').click();
+    });
+    watch.observe(document.body, { subtree: true, childList: true });
+    await openFloor(FormRenderer, oneRoom());
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(screen.getByText(NOT_HERE)).toBeTruthy();
+    watch.disconnect();
+  });
+
   it('Native steps through a room’s walls on Front, and edits nothing there', async () => {
     await openRoom(FormRenderer);
     await showFront();
