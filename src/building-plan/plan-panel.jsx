@@ -6,7 +6,7 @@
  */
 import React from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
-import { X } from 'lucide-react-native';
+import { X } from '../icons.js';
 import { planText } from 'form0-core/building-plan/canvas';
 import { useTheme } from '../theme-context.jsx';
 import { Text } from '../typography.jsx';

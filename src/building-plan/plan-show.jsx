@@ -4,7 +4,7 @@
  */
 import React from 'react';
 import { Platform, Pressable, Switch, View } from 'react-native';
-import { Layers } from 'lucide-react-native';
+import { Layers } from '../icons.js';
 import { planHidesSome, planShowItems, planText } from 'form0-core/building-plan/canvas';
 import { useTheme } from '../theme-context.jsx';
 import { Text } from '../typography.jsx';

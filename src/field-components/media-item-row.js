@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Image, Pressable, View } from 'react-native';
-import { Film, X } from 'lucide-react-native';
+import { Film, X } from '../icons.js';
 import { useTheme } from '../theme-context.jsx';
 import { Text, TextInput } from '../typography.jsx';
 import { formatMediaDuration } from '../utils/media-values.js';

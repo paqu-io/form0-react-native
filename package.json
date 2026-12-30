@@ -55,7 +55,6 @@
   },
   "peerDependencies": {
     "@shopify/react-native-skia": ">=2.6.0",
-    "lucide-react-native": ">=0.300.0",
     "react": "^19.0.0",
     "react-native": ">=0.78.0",
     "react-native-safe-area-context": ">=4.0.0",

@@ -5,7 +5,7 @@
 // choice closes on pick; multiple choice stays open. The field itself is ChoiceTrigger.
 import React, { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { Check } from 'lucide-react-native';
+import { Check } from '../icons.js';
 import { useTheme } from '../theme-context.jsx';
 import { inputStyle } from '../control-styles.js';
 import { Text, TextInput } from '../typography.jsx';

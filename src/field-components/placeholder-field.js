@@ -1,6 +1,6 @@
 import React from 'react';
 import { View } from 'react-native';
-import { Image as ImageIcon, Video as VideoIcon } from 'lucide-react-native';
+import { ImageIcon, Video as VideoIcon } from '../icons.js';
 import { useTheme } from '../theme-context.jsx';
 import { Text } from '../typography.jsx';
 

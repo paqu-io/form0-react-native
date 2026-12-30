@@ -3,7 +3,7 @@
 // "+n". An × clears the choice; the field and its chevron open the picker (ChoicePickerSheet).
 import React, { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { ChevronDown, X } from 'lucide-react-native';
+import { ChevronDown, X } from '../icons.js';
 import { useTheme } from '../theme-context.jsx';
 import { inputStyle } from '../control-styles.js';
 import { Text } from '../typography.jsx';

@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Pressable, StyleSheet, Platform } from 'react-native';
-import { ChevronRight } from 'lucide-react-native';
+import { ChevronRight } from './icons.js';
 import { FormActionButton as ActionButton } from './form-action-button.jsx';
 import { useTheme } from './theme-context.jsx';
 import { Text } from './typography.jsx';

@@ -7,7 +7,7 @@
 //   fingers anywhere in its body (ZoomableImage).
 import React, { useEffect, useState } from 'react';
 import { Image, Pressable, View } from 'react-native';
-import { Maximize2 } from 'lucide-react-native';
+import { Maximize2 } from './icons.js';
 import { useTheme } from './theme-context.jsx';
 import { Text } from './typography.jsx';
 import {

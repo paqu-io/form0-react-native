@@ -59,7 +59,7 @@ import { ThemeProvider, useTheme } from './theme-context.jsx';
 import { ImageResolverProvider } from './image-resolver-context.jsx';
 import { MediaPickerProvider } from './media-picker-context.jsx';
 import { PlanGLProvider } from './building-plan/plan-gl-context.jsx';
-import { ChevronRight, List, Trash2 } from 'lucide-react-native';
+import { ChevronRight, List, Trash2 } from './icons.js';
 import {
   addRepeatableInstanceToState,
   buildRepeatableParentValues,

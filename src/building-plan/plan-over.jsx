@@ -4,7 +4,7 @@
  */
 import React from 'react';
 import { Pressable, View } from 'react-native';
-import { AlertCircle, Lock, Maximize2, Redo2, Undo2, X } from 'lucide-react-native';
+import { AlertCircle, Lock, Maximize2, Redo2, Undo2, X } from '../icons.js';
 import { planText } from 'form0-core/building-plan/canvas';
 import { useTheme } from '../theme-context.jsx';
 import { Text } from '../typography.jsx';

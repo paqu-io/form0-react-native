@@ -16,7 +16,7 @@ const BUTTON_HEIGHT = 44;
  * @param {string} props.message
  * @param {string} [props.cancelLabel]
  * @param {string} props.confirmLabel
- * @param {React.ComponentType<object>} [props.confirmIcon] an icon (lucide) before the label
+ * @param {React.ComponentType<object>} [props.confirmIcon] an icon (icons.js) before the label
  * @param {() => void} props.onCancel also the backdrop and the Android back button
  * @param {() => void} props.onConfirm
  */

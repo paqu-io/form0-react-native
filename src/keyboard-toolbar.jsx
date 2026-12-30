@@ -3,7 +3,7 @@
 // sheet with the fields over a building plan.
 import React from 'react';
 import { Animated, Pressable, View } from 'react-native';
-import { ChevronRight } from 'lucide-react-native';
+import { ChevronRight } from './icons.js';
 import { endTyping } from './keyboard-dismiss.js';
 import { useTheme } from './theme-context.jsx';
 import { Text } from './typography.jsx';

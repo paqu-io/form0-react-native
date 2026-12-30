@@ -5,7 +5,7 @@
  */
 import React, { useEffect, useState } from 'react';
 import { PixelRatio, Pressable, View } from 'react-native';
-import { Maximize2, Pencil, Plus } from 'lucide-react-native';
+import { Maximize2, Pencil, Plus } from '../icons.js';
 import { planText } from 'form0-core/building-plan/canvas';
 import { useTheme } from '../theme-context.jsx';
 import { Text } from '../typography.jsx';

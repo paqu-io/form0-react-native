@@ -1,6 +1,6 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { Camera, ImagePlus, Video } from 'lucide-react-native';
+import { Camera, ImagePlus, Video } from '../icons.js';
 import { useMediaPicker } from '../media-picker-context.jsx';
 import { useTheme } from '../theme-context.jsx';
 import { Text } from '../typography.jsx';

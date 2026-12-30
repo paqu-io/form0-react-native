@@ -1,7 +1,7 @@
 import { useBuildingPlanPresentation } from './building-plan/presentation.jsx';
 import React, { useState, useCallback, useMemo } from 'react';
 import { View, Pressable } from 'react-native';
-import { Info, ImageIcon, Columns2, Link2, RotateCcw } from 'lucide-react-native';
+import { Info, ImageIcon, Columns2, Link2, RotateCcw } from './icons.js';
 import { useFieldRegistry } from './field-registry-context.jsx';
 import { useTheme } from './theme-context.jsx';
 import { useImageResolver } from './image-resolver-context.jsx';

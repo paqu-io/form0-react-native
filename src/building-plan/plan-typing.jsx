@@ -6,7 +6,7 @@
  */
 import React, { useEffect, useRef } from 'react';
 import { Animated, Easing, Pressable, View } from 'react-native';
-import { AlertTriangle, X } from 'lucide-react-native';
+import { AlertTriangle, X } from '../icons.js';
 import { planText } from 'form0-core/building-plan/canvas';
 import { useTheme } from '../theme-context.jsx';
 import { Text, TextInput } from '../typography.jsx';

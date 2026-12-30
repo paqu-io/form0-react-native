@@ -8,7 +8,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import Svg, { Path, Rect, SvgXml } from 'react-native-svg';
-import { PenLine } from 'lucide-react-native';
+import { PenLine } from '../icons.js';
 import { generateUuidV7 } from 'form0-core';
 import { FormHeader } from '../form-header.jsx';
 import { useTheme } from '../theme-context.jsx';
