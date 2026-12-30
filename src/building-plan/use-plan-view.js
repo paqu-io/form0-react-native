@@ -4,7 +4,7 @@
  * (`meta` and `record`, to look at).
  */
 import { useEffect, useRef, useState } from 'react';
-import { BuildingPlanCanvasController, settleBuildingPlanQuestions } from 'form0-core';
+import { BuildingPlanCanvasController, settleBuildingPlanQuestions } from 'form0-core/runtime';
 import { opensOnFront } from 'form0-core/building-plan/canvas/internals';
 import { useTheme } from '../theme-context.jsx';
 import { PhonePlanView } from './phone-plan-view.js';

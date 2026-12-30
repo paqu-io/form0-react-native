@@ -13,8 +13,10 @@ const names = (list) =>
     .map((name) => name.trim().split(/\s+as\s+/)[0])
     .filter(Boolean);
 
-test('lucide-react-native stays out of the app', () => {
-  const whole = files.filter(([, code]) => /from 'lucide-react-native'/.test(code));
+test("form0-core's main entry and lucide-react-native stay out of the app", () => {
+  const whole = files.filter(([, code]) =>
+    /from '(form0-core|lucide-react-native)'/.test(code)
+  );
   assert.deepEqual(
     whole.map(([file]) => file),
     []

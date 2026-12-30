@@ -1,5 +1,5 @@
 import { useCallback, useRef } from 'react';
-import { createRecordEvaluator } from 'form0-core';
+import { createRecordEvaluator } from 'form0-core/runtime';
 
 /**
  * The evaluator the plan's entries work their calculations out with: made for the first entry

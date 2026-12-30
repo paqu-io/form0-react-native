@@ -3,7 +3,7 @@ import { useEngineMode } from './use-engine-mode.js';
 import { createEventEngineBinding } from './utils/event-engine.js';
 import { useEngineDiagnostics } from './use-engine-diagnostics.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { validateSchema, expandBuildingPlanSchema } from 'form0-core';
+import { validateSchema, expandBuildingPlanSchema } from 'form0-core/runtime';
 import { buildRepeatableInfo } from './utils/repeatable-manager.js';
 import { ensureKeys } from './utils/ensure-keys';
 import { normalizeChoiceOperationValue } from './utils/choice-operation-values.js';

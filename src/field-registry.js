@@ -1,4 +1,4 @@
-import { FIELD_SPECS } from 'form0-core';
+import { FIELD_SPECS } from 'form0-core/runtime';
 import { defaultFieldComponents, placeholderBackedFieldTypes } from './field-components/index.js';
 
 const NON_RENDERED_TYPES = new Set(['Section', 'RepeatableSection', 'BuildingPlanSection']);

@@ -1,4 +1,4 @@
-import { ownsBuildingPlanHistory } from 'form0-core';
+import { ownsBuildingPlanHistory } from 'form0-core/runtime';
 
 /** Undo and Redo of the entry's own edits; a refused one says why on the plan. */
 export function historyOf({ editor, scopeId }, view, readOnly) {

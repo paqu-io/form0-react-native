@@ -3,7 +3,7 @@
  * field says its side, and a plan's entry lists first the problems to fix in the plan, then the
  * typed values the plan refused. Core words them all; here they take the shape of the phone's list.
  */
-import { createBuildingPlanEditor } from 'form0-core';
+import { createBuildingPlanEditor } from 'form0-core/runtime';
 import {
   planFloorProblems,
   planProblemIssues,

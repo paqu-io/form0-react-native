@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { View } from 'react-native';
-import { expandBuildingPlanSchema, findNewerBuildingPlanVersion } from 'form0-core';
+import { expandBuildingPlanSchema, findNewerBuildingPlanVersion } from 'form0-core/runtime';
 import { useTheme } from '../theme-context.jsx';
 import { Text } from '../typography.jsx';
 

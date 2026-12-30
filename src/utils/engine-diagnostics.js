@@ -1,4 +1,4 @@
-import { createFormEngine, WarningSystem } from 'form0-core';
+import { createFormEngine, WarningSystem } from 'form0-core/runtime';
 import { createDiagnosticReporter } from './calculation-diagnostics.js';
 
 const copy = (value) => JSON.parse(JSON.stringify(value));

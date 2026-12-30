@@ -1,4 +1,4 @@
-import { createRecordEvaluator } from 'form0-core';
+import { createRecordEvaluator } from 'form0-core/runtime';
 import { copyEventData, eventDataSignature, ownedCollectionSignature } from './managed-events.js';
 import { createRecordScheduler } from './record-scheduling.js';
 

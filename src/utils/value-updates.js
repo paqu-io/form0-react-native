@@ -1,4 +1,4 @@
-import { normalizeFieldValue, buildRepeatableMetadata } from 'form0-core';
+import { normalizeFieldValue, buildRepeatableMetadata } from 'form0-core/runtime';
 import { ENGINE_WRITTEN } from './entry-data.js';
 
 const clone = (value, seen = new Set()) => {

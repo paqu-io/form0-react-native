@@ -7,7 +7,7 @@
  */
 import React, { useEffect, useImperativeHandle, useMemo, useRef } from 'react';
 import { View } from 'react-native';
-import { buildingPlanEntryElement } from 'form0-core';
+import { buildingPlanEntryElement } from 'form0-core/runtime';
 import { planText } from 'form0-core/building-plan/canvas';
 import { endTyping } from '../keyboard-dismiss.js';
 import { keyboardOverlap } from '../keyboard-layout.js';

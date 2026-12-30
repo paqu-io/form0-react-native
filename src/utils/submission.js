@@ -1,4 +1,4 @@
-import { createStructuredRecord, createStructuredRecordAsync, flattenFields } from 'form0-core';
+import { createStructuredRecord, createStructuredRecordAsync, flattenFields } from 'form0-core/runtime';
 import { cloneDeep } from './repeatable-manager.js';
 
 export const DEFAULT_FIELD_KEY_MODE = 'prefer-key';

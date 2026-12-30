@@ -1,4 +1,4 @@
-import { buildRepeatableMetadata, generateUuidV7 } from 'form0-core';
+import { buildRepeatableMetadata, generateUuidV7 } from 'form0-core/runtime';
 
 export function cloneDeep(value) {
   if (value == null) return value;

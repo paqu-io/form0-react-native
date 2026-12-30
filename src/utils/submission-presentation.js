@@ -1,4 +1,4 @@
-import { buildDatasetDescriptors, resolveDatasetRowTitle, flattenFields } from 'form0-core';
+import { buildDatasetDescriptors, resolveDatasetRowTitle, flattenFields } from 'form0-core/runtime';
 
 export const submissionMessages = {
   childCalculations: 'child calculations',

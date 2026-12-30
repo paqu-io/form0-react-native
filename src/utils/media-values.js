@@ -1,4 +1,4 @@
-import { generateUuidV7 } from 'form0-core';
+import { generateUuidV7 } from 'form0-core/runtime';
 
 /**
  * PhotoField and VideoField values: arrays of media entries in the shape

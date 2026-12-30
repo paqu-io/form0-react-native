@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useMemo } from 'react';
-import { createBuildingPlanPresentation, expandBuildingPlanSchema } from 'form0-core';
+import { createBuildingPlanPresentation, expandBuildingPlanSchema } from 'form0-core/runtime';
 
 const PresentationContext = createContext(createBuildingPlanPresentation());
 

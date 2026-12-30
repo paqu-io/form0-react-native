@@ -3,7 +3,7 @@ import {
   BuildingPlanFieldLabel,
   useBuildingPlanPresentation,
 } from './building-plan/presentation.jsx';
-import { buildingPlanIssueMessages, settleBuildingPlanQuestions } from 'form0-core';
+import { buildingPlanIssueMessages, settleBuildingPlanQuestions } from 'form0-core/runtime';
 import { createSubmissionReporter } from './utils/submission-diagnostics.js';
 import { createInstancePathLabeler } from './utils/submission-presentation.js';
 import {
@@ -92,7 +92,7 @@ import {
   isBuildingPlanInternalCollection,
   buildingPlanIssueFocus,
   buildingPlanRowTitle,
-} from 'form0-core';
+} from 'form0-core/runtime';
 import { planFindings } from 'form0-core/building-plan/canvas';
 import {
   NO_PLAN_REFUSALS,
