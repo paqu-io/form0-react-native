@@ -1,4 +1,6 @@
 import { useBuildingPlanPresentation } from './building-plan/presentation.jsx';
+import { PlanFeetInput, usePlanFeetField } from './building-plan/plan-feet-field.jsx';
+import { NumericFieldComponent } from './field-components/numeric-field.js';
 import React, { useState, useCallback, useMemo } from 'react';
 import { View, Pressable } from 'react-native';
 import { Info, ImageIcon, Columns2, Link2, RotateCcw } from './icons.js';
@@ -18,7 +20,7 @@ export function FieldRenderer({
   onChange,
   readOnly,
   required,
-  error,
+  error: formError,
   labelPosition = 'top',
   labelWidthPercent = 30,
   onKeyDown,
@@ -48,6 +50,16 @@ export function FieldRenderer({
   const [isImageOpen, setImageOpen] = useState(false);
 
   const FieldComponent = registry.getFieldComponent(field.type);
+  // The plan's own lengths and thicknesses in a form in feet and inches; an application's own
+  // number component is given a plain number as before.
+  const feet = usePlanFeetField({
+    presentation,
+    field,
+    value,
+    enabled: FieldComponent === NumericFieldComponent && presentation.readsFeet(field),
+    onChange,
+  });
+  const error = feet?.message ?? formError;
   const isLabelField = field.type === 'LabelField';
   const effectiveLabelPosition = isLabelField ? 'top' : labelPosition;
   const isLabelSide = effectiveLabelPosition === LABEL_SIDE;
@@ -310,7 +322,7 @@ export function FieldRenderer({
     onFocus: (event) => {
       // The field name lets the form find the whole field to keep above the keyboard; its type
       // tells which keyboard opens (text, numbers), whose height is remembered for the bar.
-      onFocus?.(event, field.data_name, field.type);
+      onFocus?.(event, field.data_name, feet ? 'TextField' : field.type);
       if (['TextField', 'NumericField'].includes(field.type))
         eventInteractions?.('focus', field.data_name);
     },
@@ -322,7 +334,9 @@ export function FieldRenderer({
     ref: inputRef,
   };
 
-  const fieldInput = isLabelField ? null : (
+  const fieldInput = isLabelField ? null : feet ? (
+    <PlanFeetInput feet={feet} onKeyDown={onKeyDown} inputProps={inputProps} />
+  ) : (
     <FieldComponent
       field={field}
       value={presentation.toDisplay(field, value)}

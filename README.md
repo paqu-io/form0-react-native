@@ -477,7 +477,8 @@ labels, descriptions and choice display labels while preserving active engines, 
 stored answers. Custom labels remain authored content.
 
 `schema.form.measurement_system` is `si` by default or `imperial`. System elevation/height/length
-uses m/decimal ft; wall/plaster thickness uses mm/decimal in. Controls convert input/output while
-canonical measurements and geometry stay in metres. Floor numbers and ordinary custom numeric
-answers are unitless/unconverted. Floor elevation and structural clear height supply live room
+uses m, or feet and inches (`8' 10"`); wall/plaster thickness uses mm, or inches (`4 7/8"`). The
+fields stay `NumericField`s: controls convert input/output while canonical measurements and geometry
+stay in metres, and an app's own `NumericField` component is given a decimal number in the field's
+unit. Floor numbers and ordinary custom numeric answers are unitless/unconverted. Floor elevation and structural clear height supply live room
 defaults with the existing override and Reset to inheritance controls.
