@@ -39,6 +39,7 @@ import {
   createEmptyRepeatableInstance,
 } from './utils/repeatable-manager.js';
 import { useRepeatableInstanceEngine } from './use-repeatable-instance.js';
+import { useSameContents } from './use-same-contents.js';
 import { FormHeader } from './form-header.jsx';
 import { AlertButtons } from './alert-buttons.jsx';
 import { PlanQuestionSheet } from './building-plan/plan-question-sheet.jsx';
@@ -548,9 +549,17 @@ function useRecordTimestamps({ initialValues, overrideValues, values, mode = 'ed
     }
 
     sourcesRef.current = { initialValues, overrideValues };
-    cancelScheduledUpdate();
-    const next = deriveInitialTimestamps(initialValues, overrideValues, mode);
-    setTimestamps((previous) => (areTimestampValuesEqual(previous, next) ? previous : next));
+    // Other override values alone don't start the record over: it keeps the dates they don't give.
+    const startsOver = previousSources.initialValues !== initialValues;
+    if (startsOver) cancelScheduledUpdate();
+    setTimestamps((previous) => {
+      const next = deriveInitialTimestamps(
+        startsOver ? initialValues : previous,
+        overrideValues,
+        mode
+      );
+      return areTimestampValuesEqual(previous, next) ? previous : next;
+    });
   }, [cancelScheduledUpdate, initialValues, overrideValues]);
 
   useEffect(() => {
@@ -742,7 +751,7 @@ function FormRendererContent({
   schema,
   initialValues = {},
   initialSnapshot,
-  overrideValues,
+  overrideValues: givenOverrideValues,
   submissionOptions,
   submissionDiagnostics,
   eventDiagnostics,
@@ -777,6 +786,7 @@ function FormRendererContent({
   buildingPlanGLView = null,
   engineOptions,
 }) {
+  const overrideValues = useSameContents(givenOverrideValues);
   // Automatic names of new plan rows (Room 1, Door 1) follow the renderer's language; the plan's
   // questions are worded in it, their values in the form's measurement system (G33).
   const buildingPlanPresentation = useBuildingPlanPresentation();
