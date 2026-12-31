@@ -204,7 +204,7 @@ Use the managed integration described below for the portable repeatable-event co
 
 - Node.js 22 or newer
 - React 19
-- React Native 0.78 or newer
+- React Native 0.79 or newer
 - Compatible `react-native-svg` and `@shopify/react-native-skia`, and the
   optional safe-area dependency
 
